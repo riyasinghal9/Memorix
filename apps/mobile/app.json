@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "CardCraft",
+    "slug": "cardcraft",
+    "scheme": "cardcraft",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "platforms": ["ios", "android"],
+    "ios": { "supportsTablet": true },
+    "android": {},
+    "plugins": ["expo-secure-store", "./plugins/withPreventScreenshot"],
+    "main": "index.js"
+  }
+}
+
+

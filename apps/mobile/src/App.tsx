@@ -1,0 +1,148 @@
+import React from "react";
+import * as Sentry from "@sentry/react-native";
+import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { View, Text } from "react-native";
+import { Bookmark } from "lucide-react-native";
+import { SplashScreen } from "./screens/SplashScreen";
+import { LoginScreen } from "./screens/LoginScreen";
+import { HomeScreen } from "./screens/HomeScreen";
+import { BrowseScreen } from "./screens/BrowseScreen";
+import { DecksScreen } from "./screens/DecksScreen";
+import { CreateScreen } from "./screens/CreateScreen";
+import { DeckDetailScreen } from "./screens/DeckDetailScreen";
+import { EditDeckScreen } from "./screens/EditDeckScreen";
+import { StudyScreen } from "./screens/StudyScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { SearchScreen } from "./screens/SearchScreen";
+import { SessionSummaryScreen } from "./screens/SessionSummaryScreen";
+import { SavedScreen } from "./screens/SavedScreen";
+import { useResponsive } from "./hooks/useResponsive";
+import { ThemeProvider, useTheme } from "./hooks/useTheme";
+
+// Initialize Sentry — set your DSN below to enable crash reporting
+Sentry.init({ dsn: "", enableNativeNagger: false });
+
+export type RootStackParamList = {
+  Splash: undefined;
+  Login: undefined;
+  MainTabs: undefined;
+  Home: undefined;
+  Browse: undefined;
+  Decks: undefined;
+  Deck: undefined;
+  Create: undefined;
+  DeckDetail: { deckId: string; title: string };
+  EditDeck: { deckId: string };
+  Study: { deckId?: string; title: string };
+  Settings: undefined;
+  Search: undefined;
+  SessionSummary: { summary: any; deckTitle: string };
+};
+
+export type TabParamList = {
+  Home: undefined;
+  Browse: undefined;
+  Deck: undefined;
+  Create: undefined;
+  Saved: undefined;
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
+const Tab = createBottomTabNavigator<TabParamList>();
+
+function TabIcon({ name, focused }: { name: string; focused: boolean }) {
+  const icons: Record<string, string> = { Home: "H", Browse: "S", Deck: "D", Create: "+" };
+  const { typography: t } = useResponsive();
+  const { colors } = useTheme();
+  return (
+    <View style={{ alignItems: "center", justifyContent: "center" }}>
+      <Text style={{ fontSize: t.logoText, opacity: focused ? 1 : 0.5, fontWeight: focused ? "800" : "500", color: focused ? "#E8646A" : colors.textMuted }}>{icons[name] || "•"}</Text>
+    </View>
+  );
+}
+
+function MainTabNavigator() {
+  const { typography: t, isTablet } = useResponsive();
+  const { colors } = useTheme();
+
+  return (
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        tabBarStyle: {
+          backgroundColor: colors.bgCard,
+          borderTopWidth: 1,
+          borderTopColor: colors.border,
+          paddingTop: isTablet ? 10 : 8,
+          paddingBottom: isTablet ? 12 : 8,
+          height: isTablet ? 80 : 70,
+        },
+        tabBarActiveTintColor: "#FF6B6B",
+        tabBarInactiveTintColor: colors.textMuted,
+        tabBarLabelStyle: {
+          fontSize: t.small,
+          fontWeight: "500",
+          marginBottom: 4,
+        },
+      }}
+    >
+      <Tab.Screen name="Home" component={HomeScreen} options={{ tabBarLabel: "Home", tabBarIcon: ({ focused }) => <TabIcon name="Home" focused={focused} /> }} />
+      <Tab.Screen name="Browse" component={BrowseScreen} options={{ tabBarLabel: "Browse", tabBarIcon: ({ focused }) => <TabIcon name="Browse" focused={focused} /> }} />
+      <Tab.Screen name="Deck" component={DecksScreen} options={{ tabBarLabel: "Deck", tabBarIcon: ({ focused }) => <TabIcon name="Deck" focused={focused} /> }} />
+      <Tab.Screen name="Create" component={CreateScreen} options={{ tabBarLabel: "Create", tabBarIcon: ({ focused }) => <TabIcon name="Create" focused={focused} /> }} />
+      <Tab.Screen
+        name="Saved"
+        component={SavedScreen}
+        options={{
+          tabBarLabel: "Saved",
+          tabBarIcon: ({ focused }) => (
+            <Bookmark
+              size={20}
+              color={focused ? "#F9CA24" : colors.textMuted}
+              fill={focused ? "#F9CA24" : "none"}
+              strokeWidth={focused ? 2.5 : 2}
+            />
+          ),
+        }}
+      />
+    </Tab.Navigator>
+  );
+}
+
+function AppNavigator() {
+  const { colors, isDark } = useTheme();
+
+  const navTheme = isDark ? {
+    ...DarkTheme,
+    colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bgCard, text: colors.text, border: colors.border, primary: colors.accent },
+  } : {
+    ...DefaultTheme,
+    colors: { ...DefaultTheme.colors, background: colors.bg, card: colors.bgCard, text: colors.text, border: colors.border, primary: colors.accent },
+  };
+
+  return (
+    <NavigationContainer theme={navTheme}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Splash" component={SplashScreen} />
+        <Stack.Screen name="Login" component={LoginScreen} options={{ title: "Memorix" }} />
+        <Stack.Screen name="MainTabs" component={MainTabNavigator} />
+        <Stack.Screen name="DeckDetail" component={DeckDetailScreen} options={({ route }) => ({ headerShown: true, title: route.params.title, headerStyle: { backgroundColor: colors.bgCard }, headerTintColor: colors.text })} />
+        <Stack.Screen name="EditDeck" component={EditDeckScreen} options={{ headerShown: true, title: "Edit Deck", headerStyle: { backgroundColor: colors.bgCard }, headerTintColor: colors.text }} />
+        <Stack.Screen name="Study" component={StudyScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Settings" component={SettingsScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="Search" component={SearchScreen} options={{ headerShown: false }} />
+        <Stack.Screen name="SessionSummary" component={SessionSummaryScreen} options={{ headerShown: false }} />
+      </Stack.Navigator>
+    </NavigationContainer>
+  );
+}
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <AppNavigator />
+    </ThemeProvider>
+  );
+}
