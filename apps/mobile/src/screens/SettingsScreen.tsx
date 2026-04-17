@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import {
-  Alert, Linking, SafeAreaView, ScrollView, StyleSheet, Text, TextInput,
+  Alert, Linking, ScrollView, StyleSheet, Text, TextInput,
   TouchableOpacity, View, ActivityIndicator, Switch,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { api, clearToken } from "../api";
@@ -134,7 +135,12 @@ export function SettingsScreen({ navigation }: Props) {
   }
 
   async function requestPhoneOtp() {
-    if (!newPhone.trim()) return;
+    const phone = newPhone.trim();
+    if (!phone) return;
+    if (!/^\+?[0-9\s\-()]{7,15}$/.test(phone)) {
+      Alert.alert("Invalid Phone", "Please enter a valid phone number.");
+      return;
+    }
     try {
       setPhoneBusy(true);
       const res = await api.requestPhoneOtp(newPhone.trim());
@@ -270,7 +276,7 @@ export function SettingsScreen({ navigation }: Props) {
       <ScrollView contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingBottom: 40 }}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={[s.backBtn, { backgroundColor: colors.bgInput }]}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={[s.backBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} accessibilityLabel="Go back" accessibilityRole="button">
             <ChevronLeft size={22} color={colors.text} strokeWidth={2.5} />
           </TouchableOpacity>
           <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.text }}>Settings</Text>
@@ -278,9 +284,9 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         {/* Profile Card */}
-        <View style={[s.card, { backgroundColor: colors.bgCard }]}>
+        <View style={[s.card, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
           <View style={[s.avatarCircle, { backgroundColor: colors.accentLight }]}>
-            <Text style={{ fontSize: t.heroTitle, fontWeight: "700", color: "#E8646A" }}>
+            <Text style={{ fontSize: t.heroTitle, fontWeight: "700", color: colors.accent }}>
               {(profile?.displayName || profile?.email || "?")[0].toUpperCase()}
             </Text>
           </View>
@@ -288,42 +294,43 @@ export function SettingsScreen({ navigation }: Props) {
             {profile?.displayName || "No Name"}
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 4 }}>{profile?.email}</Text>
-          <View style={s.tierBadge}>
-            <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FFF" }}>{profile?.tier}</Text>
+          <View style={[s.tierBadge, { backgroundColor: colors.accent }]}>
+            <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textInverse }}>{profile?.tier}</Text>
           </View>
 
           {/* Stats row */}
           <View style={s.statsRow}>
             <View style={s.statBox}>
-              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#E8646A" }}>{profile?.streak ?? 0}</Text>
+              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.accent }}>{profile?.streak ?? 0}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Streak</Text>
             </View>
             <View style={s.statBox}>
-              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#6C63FF" }}>{profile?.deckCount ?? 0}</Text>
+              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.purple }}>{profile?.deckCount ?? 0}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Decks</Text>
             </View>
             <View style={s.statBox}>
-              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#2ED573" }}>{profile?.mastered ?? 0}</Text>
+              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.gradeGood }}>{profile?.mastered ?? 0}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Mastered</Text>
             </View>
             <View style={s.statBox}>
-              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#FFA502" }}>{profile?.totalReviews ?? 0}</Text>
+              <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.warning }}>{profile?.totalReviews ?? 0}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Reviews</Text>
             </View>
           </View>
         </View>
 
         {/* Profile Settings */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 16 }}>Profile</Text>
+        <View style={[s.sectionFlat]}>
+          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textMuted, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 16 }}>Profile</Text>
 
           <Text style={[s.inputLabel, { fontSize: t.caption, color: colors.textSecondary }]}>Display Name</Text>
           <TextInput
-            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
+            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }]}
             value={displayName}
             onChangeText={setDisplayName}
             placeholder="Your name"
             placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Display name"
           />
 
           <Text style={[s.inputLabel, { fontSize: t.caption, marginTop: 16, color: colors.textSecondary }]}>Preferred Study Time</Text>
@@ -331,10 +338,10 @@ export function SettingsScreen({ navigation }: Props) {
             {LEARNING_TIMES.map((time) => (
               <TouchableOpacity
                 key={time}
-                style={[s.pill, { backgroundColor: colors.bgInput, borderColor: colors.border }, learningTime === time && s.pillActive]}
+                style={[s.pill, { backgroundColor: colors.bgInput }, learningTime === time && { backgroundColor: colors.accent, borderColor: colors.accent }]}
                 onPress={() => setLearningTime(learningTime === time ? null : time)}
               >
-                <Text style={[s.pillText, { fontSize: t.small, color: colors.textSecondary }, learningTime === time && s.pillTextActive]}>
+                <Text style={[s.pillText, { fontSize: t.small, color: colors.textSecondary }, learningTime === time && { color: colors.textInverse }]}>
                   {time.charAt(0).toUpperCase() + time.slice(1)}
                 </Text>
               </TouchableOpacity>
@@ -346,10 +353,10 @@ export function SettingsScreen({ navigation }: Props) {
             {REVIEW_MODES.map((mode) => (
               <TouchableOpacity
                 key={mode}
-                style={[s.pill, { backgroundColor: colors.bgInput, borderColor: colors.border }, reviewMode === mode && s.pillActive]}
+                style={[s.pill, { backgroundColor: colors.bgInput }, reviewMode === mode && { backgroundColor: colors.accent, borderColor: colors.accent }]}
                 onPress={() => setReviewMode(reviewMode === mode ? null : mode)}
               >
-                <Text style={[s.pillText, { fontSize: t.small, color: colors.textSecondary }, reviewMode === mode && s.pillTextActive]}>
+                <Text style={[s.pillText, { fontSize: t.small, color: colors.textSecondary }, reviewMode === mode && { color: colors.textInverse }]}>
                   {mode.charAt(0).toUpperCase() + mode.slice(1)}
                 </Text>
               </TouchableOpacity>
@@ -366,64 +373,71 @@ export function SettingsScreen({ navigation }: Props) {
                 setTheme(newPref);
                 setPreference(newPref);
               }}
-              trackColor={{ false: "#DDD", true: "#E8646A" }}
-              thumbColor="#FFF"
+              trackColor={{ false: colors.border, true: colors.accent }}
+              thumbColor={colors.bgCard}
+              accessibilityLabel="Toggle dark mode"
+              accessibilityRole="switch"
             />
           </View>
 
-          <TouchableOpacity style={s.saveBtn} onPress={savePreferences} disabled={saving}>
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>
+          <TouchableOpacity style={[s.saveBtn, { backgroundColor: colors.accent }]} onPress={savePreferences} disabled={saving}>
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>
               {saving ? "Saving..." : "Save Preferences"}
             </Text>
           </TouchableOpacity>
         </View>
 
         {/* Password Change */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
+        <View style={[s.sectionOutline, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
           <TouchableOpacity
             style={s.sectionHeader}
             onPress={() => setShowPasswordSection(!showPasswordSection)}
+            accessibilityLabel="Change password section"
+            accessibilityRole="button"
           >
-            <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text }}>Change Password</Text>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text }}>Change Password</Text>
             {showPasswordSection ? <ChevronUp size={18} color={colors.textMuted} /> : <ChevronDown size={18} color={colors.textMuted} />}
           </TouchableOpacity>
 
           {showPasswordSection && (
             <View style={{ marginTop: 12 }}>
               <TextInput
-                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
+                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }]}
                 value={currentPassword}
                 onChangeText={setCurrentPassword}
                 placeholder="Current password"
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
+                accessibilityLabel="Current password"
               />
               <TextInput
-                style={[s.input, { fontSize: t.body, marginTop: 10, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
+                style={[s.input, { fontSize: t.body, marginTop: 10, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }]}
                 value={newPassword}
                 onChangeText={setNewPassword}
                 placeholder="New password (min 8 chars)"
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
+                accessibilityLabel="New password"
               />
               <TextInput
-                style={[s.input, { fontSize: t.body, marginTop: 10, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
+                style={[s.input, { fontSize: t.body, marginTop: 10, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }]}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 placeholder="Confirm new password"
                 placeholderTextColor={colors.textMuted}
                 secureTextEntry
+                accessibilityLabel="Confirm new password"
               />
-              <TouchableOpacity style={[s.saveBtn, { backgroundColor: "#6C63FF" }]} onPress={changePassword}>
-                <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Update Password</Text>
+              <TouchableOpacity style={[s.secondaryBtn, { borderColor: colors.accent }]} onPress={changePassword}>
+                <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.accent }}>Update Password</Text>
               </TouchableOpacity>
             </View>
           )}
         </View>
 
         {/* Two-Factor Authentication */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 4 }}>
+        <View style={[s.sectionOutline, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+          <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 4 }}>
             Two-Factor Authentication
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginBottom: 12 }}>
@@ -434,35 +448,36 @@ export function SettingsScreen({ navigation }: Props) {
 
           {profile?.hasTwoFactor ? (
             <TouchableOpacity
-              style={[s.saveBtn, { backgroundColor: "#FF4757" }]}
+              style={[s.saveBtn, { backgroundColor: colors.danger }]}
               onPress={disableTwoFa}
             >
-              <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Disable 2FA</Text>
+              <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Disable 2FA</Text>
             </TouchableOpacity>
           ) : twoFaStep === "idle" ? (
             <TouchableOpacity
-              style={[s.saveBtn, { backgroundColor: "#6C63FF" }]}
+              style={[s.saveBtn, { backgroundColor: colors.accent }]}
               onPress={() => setTwoFaStep("entering")}
             >
-              <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Enable 2FA</Text>
+              <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Enable 2FA</Text>
             </TouchableOpacity>
           ) : twoFaStep === "entering" ? (
             <View style={{ gap: 10 }}>
               <TextInput
-                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
+                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }]}
                 value={newPhone}
                 onChangeText={setNewPhone}
                 placeholder="+91 98765 43210"
                 placeholderTextColor={colors.textMuted}
                 keyboardType="phone-pad"
                 editable={!phoneBusy}
+                accessibilityLabel="Phone number"
               />
               <TouchableOpacity
-                style={[s.saveBtn, { backgroundColor: "#6C63FF", opacity: phoneBusy || !newPhone ? 0.5 : 1 }]}
+                style={[s.saveBtn, { backgroundColor: colors.accent, opacity: phoneBusy || !newPhone ? 0.5 : 1 }]}
                 onPress={requestPhoneOtp}
                 disabled={phoneBusy || !newPhone.trim()}
               >
-                <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>
+                <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>
                   {phoneBusy ? "Sending…" : "Send Code"}
                 </Text>
               </TouchableOpacity>
@@ -476,7 +491,7 @@ export function SettingsScreen({ navigation }: Props) {
                 Code sent to {newPhone}
               </Text>
               <TextInput
-                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text, letterSpacing: 6, textAlign: "center" }]}
+                style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text, letterSpacing: 6, textAlign: "center" }]}
                 value={phoneOtpCode}
                 onChangeText={setPhoneOtpCode}
                 placeholder="123456"
@@ -484,13 +499,14 @@ export function SettingsScreen({ navigation }: Props) {
                 keyboardType="number-pad"
                 maxLength={6}
                 editable={!phoneBusy}
+                accessibilityLabel="Phone verification code"
               />
               <TouchableOpacity
-                style={[s.saveBtn, { backgroundColor: "#6C63FF", opacity: phoneBusy || phoneOtpCode.length !== 6 ? 0.5 : 1 }]}
+                style={[s.saveBtn, { backgroundColor: colors.accent, opacity: phoneBusy || phoneOtpCode.length !== 6 ? 0.5 : 1 }]}
                 onPress={confirmPhone}
                 disabled={phoneBusy || phoneOtpCode.length !== 6}
               >
-                <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>
+                <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>
                   {phoneBusy ? "Verifying…" : "Verify & Enable"}
                 </Text>
               </TouchableOpacity>
@@ -511,8 +527,8 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         {/* Achievements */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 4 }}>
+        <View style={[s.sectionCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+          <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 4 }}>
             Achievements ({achievements.earned.length}/{achievements.earned.length + achievements.available.length})
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginBottom: 16 }}>
@@ -522,11 +538,11 @@ export function SettingsScreen({ navigation }: Props) {
           {/* Earned */}
           {achievements.earned.length > 0 && (
             <View style={{ marginBottom: 16 }}>
-              <Text style={{ fontSize: t.label, fontWeight: "600", color: "#2ED573", marginBottom: 8 }}>Earned</Text>
+              <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.gradeGood, marginBottom: 8 }}>Earned</Text>
               {achievements.earned.map((a, i) => (
                 <View key={a.id || i} style={[s.achievementRow, { borderBottomColor: colors.borderLight }]}>
-                  <View style={[s.achievementIcon, { backgroundColor: "#2ED573" }]}>
-                    <Star size={14} color="#FFF" fill="#FFF" />
+                  <View style={[s.achievementIcon, { backgroundColor: colors.gradeGood }]}>
+                    <Star size={14} color={colors.textInverse} fill={colors.textInverse} />
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
                     <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.text }}>{a.title}</Text>
@@ -540,14 +556,14 @@ export function SettingsScreen({ navigation }: Props) {
           {/* Locked */}
           {achievements.available.length > 0 && (
             <View>
-              <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textMuted, marginBottom: 8 }}>Locked</Text>
+              <Text style={{ fontSize: t.label, fontWeight: "500", color: colors.textMuted, marginBottom: 8 }}>Locked</Text>
               {achievements.available.map((a, i) => (
                 <View key={i} style={[s.achievementRow, { opacity: 0.5, borderBottomColor: colors.borderLight }]}>
-                  <View style={[s.achievementIcon, { backgroundColor: "#CCC" }]}>
-                    <Text style={{ fontSize: t.body, color: "#FFF" }}>?</Text>
+                  <View style={[s.achievementIcon, { backgroundColor: colors.textMuted }]}>
+                    <Text style={{ fontSize: t.body, color: colors.textInverse }}>?</Text>
                   </View>
                   <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textMuted }}>{a.title}</Text>
+                    <Text style={{ fontSize: t.label, fontWeight: "500", color: colors.textMuted }}>{a.title}</Text>
                     <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>{a.description}</Text>
                   </View>
                 </View>
@@ -557,8 +573,8 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         {/* Legal */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 12 }}>Legal</Text>
+        <View style={s.sectionFlat}>
+          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textMuted, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 12 }}>Legal</Text>
           <TouchableOpacity onPress={() => Linking.openURL("https://memorix.app/privacy")} style={{ paddingVertical: 8 }}>
             <Text style={{ fontSize: t.body, color: colors.accent }}>Privacy Policy</Text>
           </TouchableOpacity>
@@ -568,13 +584,13 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         {/* Danger Zone */}
-        <View style={[s.sectionCard, { borderColor: "#FF4757", borderWidth: 1, backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: "#FF4757", marginBottom: 12 }}>Account</Text>
-          <TouchableOpacity style={s.logoutBtn} onPress={logout}>
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FF4757" }}>Log Out</Text>
+        <View style={[s.sectionCard, { backgroundColor: colors.danger + '08', borderColor: colors.danger + '20', borderWidth: 1 }]}>
+          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.danger, marginBottom: 12 }}>Account</Text>
+          <TouchableOpacity style={[s.logoutBtn, { borderColor: colors.danger }]} onPress={logout}>
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.danger }}>Log Out</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[s.logoutBtn, { marginTop: 10, borderColor: "#FF4757", backgroundColor: "#FF4757" }]} onPress={deleteAccount}>
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Delete Account</Text>
+          <TouchableOpacity style={[s.logoutBtn, { marginTop: 10, borderColor: colors.danger, backgroundColor: colors.danger }]} onPress={deleteAccount}>
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Delete Account</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -583,40 +599,32 @@ export function SettingsScreen({ navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F0EB" },
+  container: { flex: 1 },
   centered: { flex: 1, justifyContent: "center", alignItems: "center" },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 16 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.06)", alignItems: "center", justifyContent: "center" },
+  backBtn: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   card: {
-    backgroundColor: "#FFF",
-    borderRadius: 20,
-    padding: 24,
+    borderRadius: 24,
+    padding: 28,
     alignItems: "center",
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    marginBottom: 20,
   },
   avatarCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: "#FFF0F0",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     alignItems: "center",
     justifyContent: "center",
   },
   tierBadge: {
-    backgroundColor: "#E8646A",
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    borderRadius: 12,
-    marginTop: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 5,
+    borderRadius: 14,
+    marginTop: 12,
   },
   statsRow: {
     flexDirection: "row",
-    marginTop: 20,
+    marginTop: 24,
     gap: 16,
   },
   statBox: {
@@ -624,15 +632,18 @@ const s = StyleSheet.create({
     flex: 1,
   },
   sectionCard: {
-    backgroundColor: "#FFF",
-    borderRadius: 16,
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 20,
+  },
+  sectionFlat: {
+    paddingVertical: 20,
+    marginBottom: 14,
+  },
+  sectionOutline: {
+    borderRadius: 20,
     padding: 20,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    marginBottom: 20,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -640,75 +651,65 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   inputLabel: {
-    fontWeight: "600",
-    color: "#555",
-    marginBottom: 6,
+    fontWeight: "700",
+    marginBottom: 8,
   },
   input: {
-    backgroundColor: "#F5F5F5",
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    color: "#1A1A2E",
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
+    borderRadius: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
   },
   pillRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 10,
     flexWrap: "wrap",
   },
   pill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: "#F0F0F0",
-    borderWidth: 1,
-    borderColor: "#E0E0E0",
-  },
-  pillActive: {
-    backgroundColor: "#E8646A",
-    borderColor: "#E8646A",
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 24,
+    borderWidth: 1.5,
   },
   pillText: {
-    fontWeight: "600",
-    color: "#555",
-  },
-  pillTextActive: {
-    color: "#FFF",
+    fontWeight: "700",
   },
   toggleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   saveBtn: {
-    backgroundColor: "#E8646A",
-    borderRadius: 12,
-    paddingVertical: 14,
+    borderRadius: 16,
+    paddingVertical: 16,
     alignItems: "center",
     marginTop: 20,
+  },
+  secondaryBtn: {
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: "center",
+    marginTop: 16,
+    borderWidth: 1.5,
+    backgroundColor: "transparent",
   },
   achievementRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#F0F0F0",
   },
   achievementIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },
   logoutBtn: {
-    borderWidth: 1,
-    borderColor: "#FF4757",
-    borderRadius: 12,
-    paddingVertical: 12,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingVertical: 14,
     alignItems: "center",
   },
 });

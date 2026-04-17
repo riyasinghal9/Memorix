@@ -355,8 +355,13 @@ export async function userRoutes(app: FastifyInstance) {
       }
     }
 
-    // Estimate daily time spent (assuming ~10 seconds per card review)
-    const dailyTimeSpent = Math.round((todayProgress.length * 10) / 60); // in minutes
+    // Calculate daily time spent from actual review event response times
+    const todayEvents = await prisma.reviewEvent.findMany({
+      where: { userId, createdAt: { gte: today, lt: tomorrow } },
+      select: { responseTimeMs: true },
+    });
+    const totalMs = todayEvents.reduce((sum, e) => sum + (e.responseTimeMs ?? 10000), 0);
+    const dailyTimeSpent = Math.round(totalMs / 60000); // ms → minutes
 
     // Calculate Memory Health Score based on mastery rate and recall
     const totalCards = allProgress.length || 1;

@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
 import {
   Alert, KeyboardAvoidingView, Platform,
-  SafeAreaView, ScrollView, StyleSheet, Text,
+  ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { api } from "../api";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, Play, Edit3, Share2 } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useResponsive } from "../hooks/useResponsive";
 import { usePreventScreenshots } from "../hooks/usePreventScreenshots";
 import { useTheme } from "../hooks/useTheme";
@@ -15,12 +17,14 @@ import { MemoryGraphSection } from "../components/deck/MemoryGraphSection";
 import { CardListSection } from "../components/deck/CardListSection";
 import { AddCardSection } from "../components/deck/AddCardSection";
 import { ShareSection } from "../components/deck/ShareSection";
+import { CommentsSection } from "../components/deck/CommentsSection";
+import { TagsSection } from "../components/deck/TagsSection";
 import type { Card, DeckStats } from "../components/deck/DeckTypes";
 
 type Props = NativeStackScreenProps<RootStackParamList, "DeckDetail">;
 
 export function DeckDetailScreen({ route, navigation }: Props) {
-  const { deckId, title } = route.params;
+  const { deckId, title } = route.params ?? ({} as any);
   const { typography: t, contentMaxWidth, horizontalPadding, chartWidth } = useResponsive();
   const { colors } = useTheme();
 
@@ -119,25 +123,25 @@ export function DeckDetailScreen({ route, navigation }: Props) {
           }}
         >
           {/* ── Hero ── */}
-          <View style={s.hero}>
+          <View style={[s.hero, { backgroundColor: colors.accent }]}>
             <View style={s.heroOverlay}>
-              <TouchableOpacity onPress={() => navigation.goBack()} style={s.heroBackBtn}>
-                <ChevronLeft size={22} color="#FFF" strokeWidth={2.5} />
+              <TouchableOpacity onPress={() => navigation.goBack()} style={s.heroBackBtn} accessibilityLabel="Go back" accessibilityRole="button">
+                <ChevronLeft size={22} color={colors.textInverse} strokeWidth={2.5} />
               </TouchableOpacity>
-              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: "#FFF" }}>{title}</Text>
+              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.textInverse, letterSpacing: -0.5 }} numberOfLines={2}>{title}</Text>
               <View style={s.heroStats}>
                 <View style={s.heroStat}>
-                  <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: "#FFF" }}>
+                  <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.textInverse }}>
                     {cards.length}
                   </Text>
-                  <Text style={{ fontSize: t.tiny, color: "rgba(255,255,255,0.8)", marginTop: 1 }}>Cards</Text>
+                  <Text style={{ fontSize: t.tiny, color: colors.textInverse, opacity: 0.8, marginTop: 1 }}>Cards</Text>
                 </View>
                 <View style={s.heroDivider} />
                 <View style={s.heroStat}>
-                  <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: "#FFF" }}>
+                  <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.textInverse }}>
                     {isOwner ? "Owner" : "Shared"}
                   </Text>
-                  <Text style={{ fontSize: t.tiny, color: "rgba(255,255,255,0.8)", marginTop: 1 }}>Access</Text>
+                  <Text style={{ fontSize: t.tiny, color: colors.textInverse, opacity: 0.8, marginTop: 1 }}>Access</Text>
                 </View>
               </View>
             </View>
@@ -146,46 +150,73 @@ export function DeckDetailScreen({ route, navigation }: Props) {
           {/* ── Action buttons ── */}
           <View style={s.actionRow}>
             <TouchableOpacity
-              style={[s.actionBtn, s.studyBtn]}
+              style={[s.actionBtn, { overflow: "hidden" }]}
               onPress={() => navigation.navigate("Study", { deckId, title })}
+              accessibilityLabel="Study this deck"
+              accessibilityRole="button"
             >
-              <Text style={{ fontSize: t.caption, fontWeight: "700", color: "#FFF" }}>Study</Text>
+              <LinearGradient
+                colors={[colors.accent, colors.accentGradientEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14 }}
+              >
+                <Play size={14} color="#FFF" fill="#FFF" style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.textInverse }}>Study</Text>
+              </LinearGradient>
             </TouchableOpacity>
             {isOwner && (
               <TouchableOpacity
-                style={[s.actionBtn, s.editBtn]}
+                style={[s.actionBtn, { backgroundColor: colors.success + "12", borderWidth: 0 }]}
                 onPress={() => navigation.navigate("EditDeck", { deckId })}
+                accessibilityLabel="Edit deck"
+                accessibilityRole="button"
               >
-                <Text style={{ fontSize: t.caption, fontWeight: "700", color: "#FFF" }}>Edit</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 12, paddingHorizontal: 16 }}>
+                  <Edit3 size={14} color={colors.success} style={{ marginRight: 6 }} />
+                  <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.success }}>Edit</Text>
+                </View>
               </TouchableOpacity>
             )}
             <TouchableOpacity
-              style={[s.actionBtn, { backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.border }]}
+              style={[s.actionBtn, { backgroundColor: colors.purple + "12" }]}
               onPress={handleRefresh}
+              accessibilityLabel="Refresh deck"
+              accessibilityRole="button"
             >
-              <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.textSecondary }}>Refresh</Text>
+              <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.purple }}>Refresh</Text>
             </TouchableOpacity>
             {isOwner && (
               <TouchableOpacity
-                style={[s.actionBtn, { backgroundColor: "#FF4757" }]}
+                style={[s.actionBtn, { backgroundColor: "transparent", borderRadius: 4 }]}
                 onPress={confirmDeleteDeck}
+                accessibilityLabel="Delete deck"
+                accessibilityRole="button"
               >
-                <Text style={{ fontSize: t.caption, fontWeight: "700", color: "#FFF" }}>Delete</Text>
+                <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.danger }}>Delete</Text>
               </TouchableOpacity>
             )}
           </View>
 
+          {/* ── Tags ── */}
+          <View style={[s.sectionBox, { borderLeftColor: colors.gradeEasy }]}>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
+              Tags
+            </Text>
+            <TagsSection deckId={deckId} isOwner={isOwner} />
+          </View>
+
           {/* ── Memory Graph ── */}
-          <View style={[s.sectionBox, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 14 }}>
+          <View style={[s.sectionBox, { borderLeftColor: colors.accent }]}>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
               Memory Graph
             </Text>
             <MemoryGraphSection stats={deckStats} loading={statsLoading} chartWidth={cw} />
           </View>
 
           {/* ── Card List ── */}
-          <View style={[s.sectionBox, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 14 }}>
+          <View style={[s.sectionBox, { borderLeftColor: colors.purple }]}>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
               Flashcards
             </Text>
             <CardListSection
@@ -198,8 +229,8 @@ export function DeckDetailScreen({ route, navigation }: Props) {
 
           {/* ── Add Card (owner only) ── */}
           {isOwner && (
-            <View style={[s.sectionBox, { backgroundColor: colors.bgCard }]}>
-              <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 14 }}>
+            <View style={[s.sectionBox, { borderLeftColor: colors.gradeGood }]}>
+              <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
                 Add New Card
               </Text>
               <AddCardSection deckId={deckId} onCardAdded={handleRefresh} />
@@ -208,13 +239,21 @@ export function DeckDetailScreen({ route, navigation }: Props) {
 
           {/* ── Share Deck (owner only) ── */}
           {isOwner && (
-            <View style={[s.sectionBox, { backgroundColor: colors.bgCard }]}>
-              <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 14 }}>
+            <View style={[s.sectionBox, { borderLeftColor: colors.warning }]}>
+              <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
                 Share Deck
               </Text>
               <ShareSection deckId={deckId} />
             </View>
           )}
+
+          {/* ── Comments ── */}
+          <View style={[s.sectionBox, { borderLeftColor: colors.gold }]}>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 14 }}>
+              Comments
+            </Text>
+            <CommentsSection deckId={deckId} />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -226,23 +265,28 @@ const s = StyleSheet.create({
     flex: 1,
   },
   hero: {
-    borderRadius: 20,
+    borderRadius: 24,
     overflow: "hidden",
     marginTop: 16,
-    backgroundColor: "#FF6B6B",
   },
   heroOverlay: {
-    padding: 24,
-    paddingBottom: 20,
+    padding: 28,
+    paddingBottom: 24,
   },
   heroBackBtn: {
     alignSelf: "flex-start",
-    marginBottom: 10,
-    padding: 2,
+    marginBottom: 12,
+    padding: 4,
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    alignItems: "center",
+    justifyContent: "center",
   },
   heroStats: {
     flexDirection: "row",
-    marginTop: 16,
+    marginTop: 20,
     alignItems: "center",
   },
   heroStat: {
@@ -251,13 +295,13 @@ const s = StyleSheet.create({
   heroDivider: {
     width: 1,
     height: 32,
-    backgroundColor: "rgba(255,255,255,0.3)",
-    marginHorizontal: 24,
+    backgroundColor: "rgba(255,255,255,0.25)",
+    marginHorizontal: 28,
   },
   actionRow: {
     flexDirection: "row",
     gap: 12,
-    marginTop: 16,
+    marginTop: 18,
   },
   actionBtn: {
     flex: 1,
@@ -265,20 +309,10 @@ const s = StyleSheet.create({
     paddingVertical: 14,
     alignItems: "center",
   },
-  studyBtn: {
-    backgroundColor: "#FF6B6B",
-  },
-  editBtn: {
-    backgroundColor: "#00B894",
-  },
   sectionBox: {
-    borderRadius: 16,
-    padding: 18,
-    marginTop: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
+    borderLeftWidth: 3,
+    paddingLeft: 18,
+    paddingVertical: 18,
+    marginTop: 28,
   },
 });

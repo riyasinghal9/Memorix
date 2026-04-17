@@ -1,6 +1,7 @@
 import React from "react";
 import { View, TouchableOpacity, Text, StyleSheet } from "react-native";
 import { Highlighter } from "lucide-react-native";
+import { useTheme } from "../hooks/useTheme";
 
 /**
  * Marrow-style formatting toolbar for flashcard text inputs.
@@ -39,6 +40,7 @@ type Props = {
 };
 
 export function FormattingToolbar({ value, onChangeText, selection, compact }: Props) {
+  const { colors } = useTheme();
   function applyFormat(prefix: string, suffix: string) {
     const start = selection?.start ?? value.length;
     const end = selection?.end ?? value.length;
@@ -59,23 +61,26 @@ export function FormattingToolbar({ value, onChangeText, selection, compact }: P
   }
 
   return (
-    <View style={[styles.container, compact && styles.containerCompact]}>
+    <View style={[styles.container, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, compact && styles.containerCompact]}>
       {ACTIONS.map((action) => (
         <TouchableOpacity
           key={action.label}
-          style={[styles.btn, compact && styles.btnCompact]}
+          style={[styles.btn, { backgroundColor: colors.bgCard, borderColor: colors.border }, compact && styles.btnCompact]}
           onPress={() => applyFormat(action.prefix, action.suffix)}
           activeOpacity={0.6}
+          accessibilityLabel={action.description}
+          accessibilityRole="button"
         >
           {action.label === "H" ? (
-            <Highlighter size={compact ? 13 : 15} color="#FF9800" />
+            <Highlighter size={compact ? 13 : 15} color={colors.highlight} />
           ) : (
             <Text style={[
               styles.btnText,
+              { color: colors.textSecondary },
               compact && styles.btnTextCompact,
-              action.label === "B" && styles.btnBold,
-              action.label === "I" && styles.btnItalic,
-              action.label === "U" && styles.btnUnderline,
+              action.label === "B" && { fontWeight: "900", color: colors.text },
+              action.label === "I" && { fontStyle: "italic", color: colors.purple },
+              action.label === "U" && { textDecorationLine: "underline", color: colors.accent },
             ]}>
               {action.icon}
             </Text>
@@ -93,11 +98,9 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 8,
     paddingHorizontal: 4,
-    backgroundColor: "#F5F6FA",
     borderRadius: 10,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: "#ECECF0",
   },
   containerCompact: {
     paddingVertical: 4,
@@ -111,9 +114,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: "#FFF",
     borderWidth: 1,
-    borderColor: "#E8E8EC",
     minWidth: 36,
   },
   btnCompact: {
@@ -122,23 +123,10 @@ const styles = StyleSheet.create({
   },
   btnText: {
     fontSize: 15,
-    color: "#555",
     fontWeight: "600",
   },
   btnTextCompact: {
     fontSize: 13,
-  },
-  btnBold: {
-    fontWeight: "900",
-    color: "#1A1A2E",
-  },
-  btnItalic: {
-    fontStyle: "italic",
-    color: "#6C63FF",
-  },
-  btnUnderline: {
-    textDecorationLine: "underline",
-    color: "#FF6B6B",
   },
 });
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Alert, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Alert, KeyboardAvoidingView, Platform, ActivityIndicator } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { api } from "../api";
@@ -15,7 +16,7 @@ type Deck = {
 };
 
 export function EditDeckScreen({ route, navigation }: Props) {
-  const { deckId } = route.params;
+  const { deckId } = route.params ?? ({} as any);
   const { typography: t, horizontalPadding, contentMaxWidth } = useResponsive();
   const { colors } = useTheme();
   const [deck, setDeck] = useState<Deck | null>(null);
@@ -25,6 +26,7 @@ export function EditDeckScreen({ route, navigation }: Props) {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    if (!deckId) { navigation.goBack(); return; }
     loadDeckDetails();
   }, []);
 
@@ -85,41 +87,43 @@ export function EditDeckScreen({ route, navigation }: Props) {
           <View style={styles.formSection}>
             {/* Title Input */}
             <View style={styles.formGroup}>
-              <Text style={[styles.label, { fontSize: t.label, fontWeight: "600", color: colors.text }]}>Deck Title</Text>
+              <Text style={[styles.label, { fontSize: t.caption, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5, textTransform: "uppercase" }]}>Deck Title</Text>
               <TextInput
-                style={[styles.input, { fontSize: t.body, paddingVertical: 14, backgroundColor: colors.bgCard, borderColor: colors.borderLight, color: colors.text }] as any}
+                style={[styles.input, { fontSize: t.body, paddingVertical: 14, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }] as any}
                 placeholder="Enter deck title"
                 placeholderTextColor={colors.textMuted}
                 value={title}
                 onChangeText={setTitle}
+                accessibilityLabel="Deck title"
               />
             </View>
 
             {/* Description Input */}
             <View style={styles.formGroup}>
-              <Text style={[styles.label, { fontSize: t.label, fontWeight: "600", color: colors.text }]}>Description</Text>
+              <Text style={[styles.label, { fontSize: t.caption, fontWeight: "700", color: colors.textSecondary, letterSpacing: 0.5, textTransform: "uppercase" }]}>Description</Text>
               <TextInput
-                style={[styles.input, styles.descriptionInput, { fontSize: t.body, paddingVertical: 12, backgroundColor: colors.bgCard, borderColor: colors.borderLight, color: colors.text }] as any}
+                style={[styles.input, styles.descriptionInput, { fontSize: t.body, paddingVertical: 12, backgroundColor: colors.bgInput, ...colors.cardShadow, color: colors.text }] as any}
                 placeholder="Enter deck description (optional)"
                 placeholderTextColor={colors.textMuted}
                 value={description}
                 onChangeText={setDescription}
                 multiline
                 numberOfLines={4}
+                accessibilityLabel="Deck description"
               />
             </View>
 
             {/* Buttons */}
             <View style={styles.buttonContainer}>
-              <TouchableOpacity style={[styles.button, styles.cancelButton, { backgroundColor: colors.bgInput }]} onPress={() => navigation.goBack()} disabled={saving}>
+              <TouchableOpacity style={[styles.button, styles.cancelButton, { backgroundColor: colors.bgInput }]} onPress={() => navigation.goBack()} disabled={saving} accessibilityLabel="Cancel editing" accessibilityRole="button">
                 <Text style={[styles.buttonText, { fontSize: t.body, fontWeight: "600", color: colors.textSecondary }]}>Cancel</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity style={[styles.button, styles.saveButton]} onPress={saveDeck} disabled={saving}>
+              <TouchableOpacity style={[styles.button, styles.saveButton, { backgroundColor: colors.accent }]} onPress={saveDeck} disabled={saving} accessibilityLabel="Save changes" accessibilityRole="button">
                 {saving ? (
-                  <ActivityIndicator size="small" color="#FFF" />
+                  <ActivityIndicator size="small" color={colors.textInverse} />
                 ) : (
-                  <Text style={[styles.buttonText, { fontSize: t.body, fontWeight: "600", color: "#FFF" }]}>Save Changes</Text>
+                  <Text style={[styles.buttonText, { fontSize: t.body, fontWeight: "600", color: colors.textInverse }]}>Save Changes</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -133,7 +137,6 @@ export function EditDeckScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F8F9FC",
   },
   centerContainer: {
     flex: 1,
@@ -147,20 +150,16 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   label: {
-    color: "#1A1A2E",
     marginBottom: 8,
   },
   input: {
-    backgroundColor: "#FFF",
-    borderWidth: 1,
-    borderColor: "#ECECF0",
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    color: "#1A1A2E",
+    borderRadius: 14,
+    paddingHorizontal: 16,
   },
   descriptionInput: {
     textAlignVertical: "top",
     paddingTop: 14,
+    minHeight: 120,
   },
   buttonContainer: {
     flexDirection: "row",
@@ -169,16 +168,14 @@ const styles = StyleSheet.create({
   },
   button: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 12,
+    paddingVertical: 16,
+    borderRadius: 16,
     alignItems: "center",
     justifyContent: "center",
   },
   cancelButton: {
-    backgroundColor: "#F2F2F5",
   },
   saveButton: {
-    backgroundColor: "#FF6B6B",
   },
   buttonText: {
     textAlign: "center",

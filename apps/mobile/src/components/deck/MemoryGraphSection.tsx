@@ -19,7 +19,7 @@ function MemoryHealthCircle({ score, size, fontSize }: { score: number; size: nu
   const r  = (size - sw) / 2;
   const circ = r * 2 * Math.PI;
   const filled = (score / 100) * circ;
-  const color = score >= 80 ? "#4CAF50" : score >= 60 ? "#FF9800" : "#FF6B6B";
+  const color = score >= 80 ? colors.chartMastered : score >= 60 ? colors.highlight : colors.accent;
 
   return (
     <View style={{ alignItems: "center", justifyContent: "center" }}>
@@ -46,15 +46,15 @@ function CardStatusBar({ status, total, fontSize }: { status: DeckStats["cardSta
   const { colors } = useTheme();
   const safeTotal = total || 1;
   const segments = [
-    { label: "New",      count: status.newCards,   color: "#6C63FF" },
-    { label: "Learning", count: status.learning,   color: "#FFB347" },
-    { label: "Review",   count: status.reviewing,  color: "#4FC3F7" },
-    { label: "Mastered", count: status.mastered,   color: "#4CAF50" },
+    { label: "New",      count: status.newCards,   color: colors.chartNew },
+    { label: "Learning", count: status.learning,   color: colors.chartLearning },
+    { label: "Review",   count: status.reviewing,  color: colors.chartReview },
+    { label: "Mastered", count: status.mastered,   color: colors.chartMastered },
   ];
 
   return (
     <View style={s.statusContainer}>
-      <View style={s.statusBar}>
+      <View style={[s.statusBar, { backgroundColor: colors.border }]}>
         {segments.map((seg) => (
           <View key={seg.label} style={{ flex: seg.count / safeTotal, backgroundColor: seg.color, height: 12 }} />
         ))}
@@ -85,7 +85,7 @@ function VolatileCardsCircle({ high, moderate, low, size, fontSize }: { high: nu
   if (total === 0) {
     return (
       <View style={{ alignItems: "center", paddingVertical: 16 }}>
-        <Text style={{ fontSize: fontSize * 1.2, fontWeight: "700", color: "#4CAF50" }}>OK</Text>
+        <Text style={{ fontSize: fontSize * 1.2, fontWeight: "700", color: colors.chartMastered }}>OK</Text>
         <Text style={{ fontSize, color: colors.textMuted, marginTop: 4 }}>No volatile cards!</Text>
       </View>
     );
@@ -95,11 +95,11 @@ function VolatileCardsCircle({ high, moderate, low, size, fontSize }: { high: nu
     <View style={{ alignItems: "center" }}>
       <Svg width={size} height={size}>
         <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke="#FF6B6B" strokeWidth={sw} fill="transparent"
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.accent} strokeWidth={sw} fill="transparent"
             strokeDasharray={`${(hA / 360) * circ} ${circ}`} strokeDashoffset={0} />
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke="#FFB347" strokeWidth={sw} fill="transparent"
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.chartLearning} strokeWidth={sw} fill="transparent"
             strokeDasharray={`${(mA / 360) * circ} ${circ}`} strokeDashoffset={-((hA / 360) * circ)} />
-          <Circle cx={size / 2} cy={size / 2} r={r} stroke="#4CAF50" strokeWidth={sw} fill="transparent"
+          <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.chartMastered} strokeWidth={sw} fill="transparent"
             strokeDasharray={`${(((safeTotal - high - moderate) / safeTotal) * 360 / 360) * circ} ${circ}`}
             strokeDashoffset={-(((hA + mA) / 360) * circ)} />
         </G>
@@ -120,7 +120,7 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
   if (loading) {
     return (
       <View style={{ alignItems: "center", paddingVertical: 24 }}>
-        <ActivityIndicator color="#FF6B6B" />
+        <ActivityIndicator color={colors.accent} />
       </View>
     );
   }
@@ -140,7 +140,7 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
     labelColor: () => colors.textMuted,
     strokeWidth: 2,
     decimalPlaces: 0,
-    propsForDots: { r: "4", strokeWidth: "2", stroke: "#FF6B6B" },
+    propsForDots: { r: "4", strokeWidth: "2", stroke: colors.accent },
   };
 
   const decayChartData = stats.expectedDecay?.length
@@ -159,11 +159,11 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
         </View>
         <View style={s.statsSection}>
           <View style={s.statItem}>
-            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#FF6B6B" }}>{stats.reviewedCards}</Text>
+            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.accent }}>{stats.reviewedCards}</Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Reviewed</Text>
           </View>
           <View style={s.statItem}>
-            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#4CAF50" }}>{stats.avgRecallProbability}%</Text>
+            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.chartMastered }}>{stats.avgRecallProbability}%</Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Recall</Text>
           </View>
         </View>
@@ -188,15 +188,15 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
           />
           <View style={{ marginLeft: 16, flex: 1 }}>
             <View style={s.volatileRow}>
-              <View style={[s.legendDot, { backgroundColor: "#FF6B6B" }]} />
+              <View style={[s.legendDot, { backgroundColor: colors.accent }]} />
               <Text style={{ fontSize: t.tiny, color: colors.textSecondary }}>High: {stats.volatileCards.high}</Text>
             </View>
             <View style={s.volatileRow}>
-              <View style={[s.legendDot, { backgroundColor: "#FFB347" }]} />
+              <View style={[s.legendDot, { backgroundColor: colors.chartLearning }]} />
               <Text style={{ fontSize: t.tiny, color: colors.textSecondary }}>Moderate: {stats.volatileCards.moderate}</Text>
             </View>
             <View style={s.volatileRow}>
-              <View style={[s.legendDot, { backgroundColor: "#4CAF50" }]} />
+              <View style={[s.legendDot, { backgroundColor: colors.chartMastered }]} />
               <Text style={{ fontSize: t.tiny, color: colors.textSecondary }}>Low: {stats.volatileCards.low}</Text>
             </View>
           </View>
@@ -249,7 +249,6 @@ const s = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     overflow: "hidden",
-    backgroundColor: "#E0E0E0",
   },
   statusLegend: {
     flexDirection: "row",

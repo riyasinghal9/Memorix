@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, View, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { ScrollView, StyleSheet, Text, View, TouchableOpacity, TextInput, Alert, KeyboardAvoidingView, Platform } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -78,7 +79,7 @@ export function CreateScreen({ navigation }: Props) {
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {/* Header */}
-        <View style={[styles.header, { paddingHorizontal: hPad, backgroundColor: colors.bgCard, borderBottomColor: colors.border }]}>
+        <View style={[styles.header, { paddingHorizontal: hPad, backgroundColor: colors.bg }]}>
           <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.text }}>Create</Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 2 }}>Build your own decks and flashcards</Text>
         </View>
@@ -88,23 +89,26 @@ export function CreateScreen({ navigation }: Props) {
           {(["deck", "flashcard"] as const).map((tab) => (
             <TouchableOpacity
               key={tab}
-              style={[styles.tab, activeTab === tab && styles.tabActive]}
+              style={[styles.tab, activeTab === tab && [styles.tabActive, { backgroundColor: colors.accent, shadowColor: colors.accent }]]}
               onPress={() => setActiveTab(tab)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activeTab === tab }}
+              accessibilityLabel={tab === "deck" ? "New Deck tab" : "Flashcards tab"}
             >
               {tab === "deck"
-                ? <Layers size={20} color={activeTab === tab ? "#FFF" : colors.textSecondary} style={{ marginBottom: 2 }} />
-                : <BookOpen size={20} color={activeTab === tab ? "#FFF" : colors.textSecondary} style={{ marginBottom: 2 }} />}
-              <Text style={{ fontSize: t.small, fontWeight: activeTab === tab ? "700" : "500", color: activeTab === tab ? "#FFF" : colors.textSecondary }}>
+                ? <Layers size={20} color={activeTab === tab ? colors.textInverse : colors.textSecondary} style={{ marginBottom: 2 }} />
+                : <BookOpen size={20} color={activeTab === tab ? colors.textInverse : colors.textSecondary} style={{ marginBottom: 2 }} />}
+              <Text style={{ fontSize: t.small, fontWeight: activeTab === tab ? "700" : "500", color: activeTab === tab ? colors.textInverse : colors.textSecondary }}>
                 {tab === "deck" ? "New Deck" : "Flashcards"}
               </Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingBottom: 40 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingBottom: 120 }}>
           {activeTab === "deck" ? (
             <View style={styles.formSection}>
-              <View style={[styles.formCard, { backgroundColor: colors.bgCard }]}>
+              <View style={[styles.formCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
                 <Text style={[styles.fieldLabel, { fontSize: t.label, color: colors.text }]}>Deck Title *</Text>
                 <TextInput
                   style={[styles.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
@@ -112,6 +116,7 @@ export function CreateScreen({ navigation }: Props) {
                   placeholderTextColor={colors.textMuted}
                   value={deckTitle}
                   onChangeText={setDeckTitle}
+                  accessibilityLabel="Deck title"
                 />
 
                 <Text style={[styles.fieldLabel, { fontSize: t.label, marginTop: 16, color: colors.text }]}>Description</Text>
@@ -124,16 +129,17 @@ export function CreateScreen({ navigation }: Props) {
                   multiline
                   numberOfLines={4}
                   textAlignVertical="top"
+                  accessibilityLabel="Deck description"
                 />
               </View>
 
               <TouchableOpacity
-                style={[styles.primaryBtn, isCreating && styles.btnDisabled]}
+                style={[styles.primaryBtn, { backgroundColor: colors.purple, shadowColor: colors.purple }, isCreating && styles.btnDisabled]}
                 onPress={createDeck}
                 disabled={isCreating}
                 activeOpacity={0.85}
               >
-                <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>{isCreating ? "Creating..." : "Create Deck"}</Text>
+                <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>{isCreating ? "Creating..." : "Create Deck"}</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -150,7 +156,7 @@ export function CreateScreen({ navigation }: Props) {
                   <View>
                     <Text style={[styles.fieldLabel, { fontSize: t.label, color: colors.text }]}>Target Deck *</Text>
                     <TouchableOpacity style={[styles.selector, { backgroundColor: colors.bgCard, borderColor: colors.borderLight }]} onPress={() => setShowDeckPicker(!showDeckPicker)}>
-                      <Text style={{ fontSize: t.body, fontWeight: "500", color: colors.text, flex: 1 }}>{selectedDeckTitle}</Text>
+                      <Text style={{ fontSize: t.body, fontWeight: "500", color: colors.text, flex: 1 }} numberOfLines={1}>{selectedDeckTitle}</Text>
                       <ChevronDown size={14} color={colors.textMuted} />
                     </TouchableOpacity>
                     {showDeckPicker && (
@@ -159,10 +165,10 @@ export function CreateScreen({ navigation }: Props) {
                           {myDecks.map((deck) => (
                             <TouchableOpacity
                               key={deck.id}
-                              style={[styles.selectorItem, selectedDeckId === deck.id && styles.selectorItemActive]}
+                              style={[styles.selectorItem, { borderBottomColor: colors.borderLight }, selectedDeckId === deck.id && { backgroundColor: colors.accentLight }]}
                               onPress={() => { setSelectedDeckId(deck.id); setShowDeckPicker(false); }}
                             >
-                              <Text style={{ fontSize: t.label, fontWeight: selectedDeckId === deck.id ? "700" : "400", color: selectedDeckId === deck.id ? colors.accent : colors.text }}>{deck.title}</Text>
+                              <Text style={{ fontSize: t.label, fontWeight: selectedDeckId === deck.id ? "700" : "400", color: selectedDeckId === deck.id ? colors.accent : colors.text }} numberOfLines={1}>{deck.title}</Text>
                             </TouchableOpacity>
                           ))}
                         </ScrollView>
@@ -174,14 +180,14 @@ export function CreateScreen({ navigation }: Props) {
 
               {/* Flashcard Forms */}
               {flashcards.map((fc, idx) => (
-                <View key={fc.id} style={[styles.flashcardCard, { backgroundColor: colors.bgCard }]}>
+                <View key={fc.id} style={[styles.flashcardCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
                   <View style={styles.flashcardHeader}>
-                    <View style={styles.flashcardNumberBadge}>
-                      <Text style={{ fontSize: t.small, fontWeight: "800", color: "#FFF" }}>{idx + 1}</Text>
+                    <View style={[styles.flashcardNumberBadge, { backgroundColor: colors.accent }]}>
+                      <Text style={{ fontSize: t.small, fontWeight: "800", color: colors.textInverse }}>{idx + 1}</Text>
                     </View>
                     <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.text, flex: 1 }}>Card {idx + 1}</Text>
                     <TouchableOpacity onPress={() => removeFlashcard(fc.id)}>
-                      <Text style={{ fontSize: t.caption, color: "#FF6B6B", fontWeight: "600" }}>Remove</Text>
+                      <Text style={{ fontSize: t.caption, color: colors.accent, fontWeight: "600" }}>Remove</Text>
                     </TouchableOpacity>
                   </View>
                   <FormattingToolbar
@@ -198,6 +204,7 @@ export function CreateScreen({ navigation }: Props) {
                     onChangeText={(v) => updateFlashcard(fc.id, "front", v)}
                     onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setActiveSelection((prev) => ({ ...prev, [fc.id]: { ...prev[fc.id], front: sel } })); }}
                     multiline
+                    accessibilityLabel="Card front question"
                   />
                   <FormattingToolbar
                     value={fc.back}
@@ -213,36 +220,37 @@ export function CreateScreen({ navigation }: Props) {
                     onChangeText={(v) => updateFlashcard(fc.id, "back", v)}
                     onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setActiveSelection((prev) => ({ ...prev, [fc.id]: { ...prev[fc.id], back: sel } })); }}
                     multiline
+                    accessibilityLabel="Card back answer"
                   />
                   {/* Category Selector */}
                   <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
                     <TouchableOpacity
-                      style={[styles.categoryBtn, fc.category === "factual" && styles.categoryFactualActive]}
+                      style={[styles.categoryBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, fc.category === "factual" && { backgroundColor: colors.categoryFactualBg, borderColor: colors.categoryFactual }]}
                       onPress={() => updateFlashcard(fc.id, "category", "factual")}
                     >
-                      <Text style={{ fontSize: t.tiny, fontWeight: "600", color: fc.category === "factual" ? "#1565C0" : "#AAA" }}>Factual</Text>
+                      <Text style={{ fontSize: t.tiny, fontWeight: "600", color: fc.category === "factual" ? colors.categoryFactual : colors.textMuted }}>Factual</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.categoryBtn, fc.category === "conceptual" && styles.categoryConceptualActive]}
+                      style={[styles.categoryBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, fc.category === "conceptual" && { backgroundColor: colors.categoryConceptualBg, borderColor: colors.categoryConceptual }]}
                       onPress={() => updateFlashcard(fc.id, "category", "conceptual")}
                     >
-                      <Text style={{ fontSize: t.tiny, fontWeight: "600", color: fc.category === "conceptual" ? "#2E7D32" : "#AAA" }}>Conceptual</Text>
+                      <Text style={{ fontSize: t.tiny, fontWeight: "600", color: fc.category === "conceptual" ? colors.categoryConceptual : colors.textMuted }}>Conceptual</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
               ))}
 
-              <TouchableOpacity style={styles.addCardBtn} onPress={addFlashcard}>
-                <Text style={{ fontSize: t.label, fontWeight: "700", color: "#FF6B6B" }}>+ Add Another Card</Text>
+              <TouchableOpacity style={[styles.addCardBtn, { borderColor: colors.accent }]} onPress={addFlashcard}>
+                <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.accent }}>+ Add Another Card</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.primaryBtn, isCreating && styles.btnDisabled]}
+                style={[styles.primaryBtn, { backgroundColor: colors.purple, shadowColor: colors.purple }, isCreating && styles.btnDisabled]}
                 onPress={saveFlashcards}
                 disabled={isCreating}
                 activeOpacity={0.85}
               >
-                <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>{isCreating ? "Saving..." : "Save Flashcards"}</Text>
+                <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>{isCreating ? "Saving..." : "Save Flashcards"}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -253,29 +261,26 @@ export function CreateScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8F9FC" },
-  header: { paddingTop: 20, paddingBottom: 12, backgroundColor: "#FFF", borderBottomWidth: 1, borderBottomColor: "#ECECF0" },
-  tabContainer: { flexDirection: "row", backgroundColor: "#ECECF0", borderRadius: 14, padding: 4, marginTop: 16, marginBottom: 16, alignSelf: "center", width: "100%" },
+  container: { flex: 1 },
+  header: { paddingTop: 20, paddingBottom: 12 },
+  tabContainer: { flexDirection: "row", borderRadius: 14, padding: 4, marginTop: 16, marginBottom: 16, alignSelf: "center", width: "100%" },
   tab: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderRadius: 12 },
-  tabActive: { backgroundColor: "#FF6B6B", shadowColor: "#FF6B6B", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 },
+  tabActive: { shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.3, shadowRadius: 4, elevation: 3 },
   formSection: { paddingTop: 4 },
-  formCard: { backgroundColor: "#FFF", borderRadius: 16, padding: 20, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 2 },
-  fieldLabel: { fontWeight: "600", color: "#1A1A2E", marginBottom: 8 },
-  input: { backgroundColor: "#F5F6FA", borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1, borderColor: "#ECECF0", color: "#333" },
+  formCard: { borderRadius: 20, padding: 20 },
+  fieldLabel: { fontWeight: "600", marginBottom: 8 },
+  input: { borderRadius: 8, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1 },
   textArea: { minHeight: 90, paddingTop: 14 },
   cardInput: { marginBottom: 10, minHeight: 60, paddingTop: 14 },
-  primaryBtn: { backgroundColor: "#FF6B6B", borderRadius: 14, paddingVertical: 16, alignItems: "center", marginTop: 20, shadowColor: "#FF6B6B", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 4 },
-  btnDisabled: { backgroundColor: "#FFB5B5", shadowOpacity: 0 },
-  selector: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFF", borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1, borderColor: "#ECECF0" },
-  selectorDropdown: { position: "absolute", top: 66, left: 0, right: 0, backgroundColor: "#FFF", borderRadius: 12, borderWidth: 1, borderColor: "#ECECF0", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 10, elevation: 6, zIndex: 1001 },
-  selectorItem: { paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "#F5F5F5" },
-  selectorItemActive: { backgroundColor: "#FFF5F5" },
-  noDeckBanner: { backgroundColor: "#FFF", borderRadius: 16, padding: 24, alignItems: "center", borderWidth: 1, borderColor: "#FFD5D5" },
-  flashcardCard: { backgroundColor: "#FFF", borderRadius: 16, padding: 16, marginBottom: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 6, elevation: 2 },
+  primaryBtn: { borderRadius: 14, paddingVertical: 16, alignItems: "center", marginTop: 20, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 4 },
+  btnDisabled: { opacity: 0.5, shadowOpacity: 0 },
+  selector: { flexDirection: "row", alignItems: "center", borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1 },
+  selectorDropdown: { position: "absolute", top: 66, left: 0, right: 0, borderRadius: 12, borderWidth: 1, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 10, elevation: 6, zIndex: 1001 },
+  selectorItem: { paddingHorizontal: 16, paddingVertical: 13, borderBottomWidth: 1 },
+  noDeckBanner: { borderRadius: 20, padding: 24, alignItems: "center" },
+  flashcardCard: { borderRadius: 20, padding: 18, marginBottom: 14 },
   flashcardHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 },
-  flashcardNumberBadge: { width: 28, height: 28, borderRadius: 14, backgroundColor: "#FF6B6B", alignItems: "center", justifyContent: "center" },
-  addCardBtn: { borderWidth: 2, borderColor: "#FF6B6B", borderStyle: "dashed", borderRadius: 14, paddingVertical: 16, alignItems: "center", marginTop: 4 },
-  categoryBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center", backgroundColor: "#F5F6FA", borderWidth: 1.5, borderColor: "#ECECF0" },
-  categoryFactualActive: { backgroundColor: "#E3F2FD", borderColor: "#1565C0" },
-  categoryConceptualActive: { backgroundColor: "#E8F5E9", borderColor: "#2E7D32" },
+  flashcardNumberBadge: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  addCardBtn: { borderWidth: 2, borderStyle: "dashed", borderRadius: 14, paddingVertical: 16, alignItems: "center", marginTop: 4 },
+  categoryBtn: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center", borderWidth: 1.5 },
 });

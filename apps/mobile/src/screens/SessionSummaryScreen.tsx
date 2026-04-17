@@ -1,7 +1,10 @@
 import React from "react";
-import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
+import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Path } from "react-native-svg";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 
@@ -19,7 +22,10 @@ type SessionData = {
 export function SessionSummaryScreen({ route, navigation }: Props) {
   const { typography: t, contentMaxWidth, horizontalPadding } = useResponsive();
   const { colors } = useTheme();
-  const { summary, deckTitle } = route.params as { summary: SessionData; deckTitle: string };
+  const params = (route.params ?? {}) as { summary?: SessionData; deckTitle?: string; deckId?: string };
+  const summary = params.summary;
+  const deckTitle = params.deckTitle ?? "Session";
+  const deckId = params.deckId;
   const hPad = horizontalPadding();
   const maxW = contentMaxWidth();
 
@@ -27,10 +33,10 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
     return (
       <SafeAreaView style={[s.container, { backgroundColor: colors.bg }]}>
         <View style={s.centered}>
-          <Text style={{ fontSize: t.heading, fontWeight: "700", color: colors.text }}>No Reviews</Text>
-          <Text style={{ fontSize: t.body, color: colors.textMuted, marginTop: 8 }}>This session had no reviews.</Text>
-          <TouchableOpacity style={s.doneBtn} onPress={() => navigation.goBack()}>
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Go Back</Text>
+          <Text style={{ fontSize: t.heading, fontWeight: "700", color: colors.text }}>No cards reviewed</Text>
+          <Text style={{ fontSize: t.body, color: colors.textMuted, marginTop: 8 }}>You didn't review anything this session.</Text>
+          <TouchableOpacity style={[s.doneBtn, { backgroundColor: colors.accent }]} onPress={() => navigation.goBack()} accessibilityLabel="Go back" accessibilityRole="button">
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -38,58 +44,126 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
   }
 
   const gradeData = [
-    { label: "Again", count: summary.grades.again, color: "#FF4757", emoji: "1" },
-    { label: "Hard", count: summary.grades.hard, color: "#FFA502", emoji: "2" },
-    { label: "Good", count: summary.grades.good, color: "#2ED573", emoji: "3" },
-    { label: "Easy", count: summary.grades.easy, color: "#1E90FF", emoji: "4" },
+    { label: "Again", count: summary.grades.again, color: colors.gradeAgain, emoji: "1" },
+    { label: "Hard", count: summary.grades.hard, color: colors.gradeHard, emoji: "2" },
+    { label: "Good", count: summary.grades.good, color: colors.gradeGood, emoji: "3" },
+    { label: "Easy", count: summary.grades.easy, color: colors.gradeEasy, emoji: "4" },
   ];
 
-  const accuracyColor = summary.accuracy >= 80 ? "#2ED573" : summary.accuracy >= 60 ? "#FFA502" : "#FF4757";
+  const accuracyColor = summary.accuracy >= 80 ? colors.gradeGood : summary.accuracy >= 60 ? colors.gradeHard : colors.gradeAgain;
+
+  // Semi-arc gauge helpers
+  const arcRadius = 90;
+  const arcStroke = 12;
+  const arcCenter = arcRadius + arcStroke;
+  const svgW = (arcRadius + arcStroke) * 2;
+  const svgH = arcRadius + arcStroke + 20;
+  const pct = Math.min(summary.accuracy, 100) / 100;
+
+  const describeArc = (startAngle: number, endAngle: number) => {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const x1 = arcCenter + arcRadius * Math.cos(toRad(startAngle));
+    const y1 = arcCenter + arcRadius * Math.sin(toRad(startAngle));
+    const x2 = arcCenter + arcRadius * Math.cos(toRad(endAngle));
+    const y2 = arcCenter + arcRadius * Math.sin(toRad(endAngle));
+    const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+    return `M ${x1} ${y1} A ${arcRadius} ${arcRadius} 0 ${largeArc} 1 ${x2} ${y2}`;
+  };
+
+  // Arc goes from 180° (left) to 0° (right) — a top semi-circle
+  const bgArcPath = describeArc(180, 360);
+  const filledEnd = 180 + pct * 180;
+  const filledArcPath = pct > 0 ? describeArc(180, filledEnd) : "";
+
+  const knownCards = summary.grades.good + summary.grades.easy;
+  const unknownCards = summary.grades.again + summary.grades.hard;
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: colors.bg }]}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingBottom: 40 }}>
         {/* Header */}
         <View style={s.headerSection}>
-          <Text style={{ fontSize: t.logoText, fontWeight: "800", color: colors.text }}>Session Complete!</Text>
-          <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 4 }}>{deckTitle}</Text>
+          <Text style={{ fontSize: t.pageTitle + 4, fontWeight: "800", color: colors.text, letterSpacing: -0.5 }}>
+            Congratulations! 🎉
+          </Text>
+          <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 6 }}>{deckTitle}</Text>
         </View>
 
-        {/* Accuracy Circle */}
-        <View style={s.accuracyCard}>
-          <View style={[s.accuracyCircle, { borderColor: accuracyColor, backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.heroTitle, fontWeight: "800", color: accuracyColor }}>
+        {/* Semi-arc gauge */}
+        <View style={s.arcContainer}>
+          <Svg width={svgW} height={svgH}>
+            <Path
+              d={bgArcPath}
+              stroke={colors.border}
+              strokeWidth={arcStroke}
+              fill="none"
+              strokeLinecap="round"
+            />
+            {pct > 0 && (
+              <Path
+                d={filledArcPath}
+                stroke={accuracyColor}
+                strokeWidth={arcStroke}
+                fill="none"
+                strokeLinecap="round"
+              />
+            )}
+          </Svg>
+          <View style={s.arcLabel}>
+            <Text style={{ fontSize: t.heroTitle + 4, fontWeight: "900", color: accuracyColor }}>
               {summary.accuracy}%
             </Text>
-            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Accuracy</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>Score</Text>
           </View>
         </View>
 
-        {/* Stats Row */}
-        <View style={s.statsRow}>
-          <View style={[s.statCard, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#6C63FF" }}>
+        {/* Fanned stat cards */}
+        <View style={s.fannedRow}>
+          {/* Unknown */}
+          <View style={[s.fannedCard, s.fannedLeft, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Text style={{ fontSize: 28 }}>😟</Text>
+            <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.gradeAgain, marginTop: 6 }}>
+              {unknownCards}
+            </Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Unknown</Text>
+          </View>
+          {/* Known */}
+          <View style={[s.fannedCard, s.fannedCenter, { backgroundColor: colors.bgCard, ...colors.cardShadowLg }]}>
+            <Text style={{ fontSize: 32 }}>😊</Text>
+            <Text style={{ fontSize: t.cardQuestion + 2, fontWeight: "800", color: colors.gradeGood, marginTop: 6 }}>
+              {knownCards}
+            </Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Known</Text>
+          </View>
+          {/* Streak / Total */}
+          <View style={[s.fannedCard, s.fannedRight, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Text style={{ fontSize: 28 }}>🔥</Text>
+            <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.warning, marginTop: 6 }}>
               {summary.totalCards}
             </Text>
-            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Cards</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Total</Text>
           </View>
-          <View style={[s.statCard, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#E8646A" }}>
-              {summary.durationMinutes}m
-            </Text>
+        </View>
+
+        {/* Quick stats */}
+        <View style={s.quickStatsRow}>
+          <View style={[s.quickStat, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Text style={{ fontSize: 20 }}>⏱</Text>
+            <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.text, marginTop: 4 }}>{summary.durationMinutes}m</Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Duration</Text>
           </View>
-          <View style={[s.statCard, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#FFA502" }}>
-              {summary.avgResponseTime ? `${(summary.avgResponseTime / 1000).toFixed(1)}s` : "-"}
+          <View style={[s.quickStat, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Text style={{ fontSize: 20 }}>⚡</Text>
+            <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.text, marginTop: 4 }}>
+              {summary.avgResponseTime ? `${(summary.avgResponseTime / 1000).toFixed(1)}s` : "—"}
             </Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Avg Time</Text>
           </View>
         </View>
 
         {/* Grade Breakdown */}
-        <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-          <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 16 }}>
+        <View style={[s.sectionCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+          <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.text, marginBottom: 16 }}>
             Grade Breakdown
           </Text>
 
@@ -108,7 +182,7 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
                   }}
                 >
                   {g.count / summary.totalCards > 0.1 && (
-                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FFF" }}>{g.count}</Text>
+                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textInverse }}>{g.count}</Text>
                   )}
                 </View>
               ) : null
@@ -130,8 +204,8 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
 
         {/* Struggled Cards */}
         {summary.struggled.length > 0 && (
-          <View style={[s.sectionCard, { backgroundColor: colors.bgCard }]}>
-            <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: "#FF4757", marginBottom: 4 }}>
+          <View style={[s.sectionCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: colors.danger, marginBottom: 4 }}>
               Needs Review ({summary.struggled.length})
             </Text>
             <Text style={{ fontSize: t.caption, color: colors.textMuted, marginBottom: 12 }}>
@@ -139,8 +213,8 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
             </Text>
             {summary.struggled.map((card, i) => (
               <View key={card.id} style={[s.struggledRow, { borderBottomColor: colors.borderLight }]}>
-                <View style={s.struggledDot}>
-                  <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FFF" }}>{i + 1}</Text>
+                <View style={[s.struggledDot, { backgroundColor: colors.danger }]}>
+                  <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textInverse }}>{i + 1}</Text>
                 </View>
                 <Text style={{ fontSize: t.label, color: colors.text, flex: 1 }} numberOfLines={2}>
                   {card.front}
@@ -150,9 +224,28 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
           </View>
         )}
 
-        {/* Done Button */}
-        <TouchableOpacity style={s.doneBtn} onPress={() => navigation.goBack()}>
-          <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Done</Text>
+        {/* Action buttons */}
+        {deckId && unknownCards > 0 && (
+          <TouchableOpacity
+            style={[s.studyAgainBtn, { borderColor: colors.accent, ...colors.cardShadow }]}
+            onPress={() => navigation.replace("Study", { deckId, title: deckTitle })}
+            accessibilityLabel="Study again"
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.accent }}>
+              Study Again ({unknownCards} failed)
+            </Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity style={[s.doneBtn, { overflow: "hidden", ...colors.cardShadowLg }]} onPress={() => navigation.goBack()} accessibilityLabel="Continue" accessibilityRole="button">
+          <LinearGradient
+            colors={[colors.accent, colors.accentGradientEnd]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={{ paddingVertical: 18, alignItems: "center", borderRadius: 16 }}
+          >
+            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Continue</Text>
+          </LinearGradient>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -160,42 +253,68 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F5F0EB" },
+  container: { flex: 1 },
   centered: { flex: 1, justifyContent: "center", alignItems: "center", padding: 32 },
-  headerSection: { alignItems: "center", paddingVertical: 28 },
-  accuracyCard: { alignItems: "center", marginBottom: 20 },
-  accuracyCircle: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 6,
+  headerSection: { alignItems: "center", paddingTop: 28, paddingBottom: 8 },
+
+  // ── Semi-arc gauge ──
+  arcContainer: {
     alignItems: "center",
+    marginBottom: 24,
+  },
+  arcLabel: {
+    position: "absolute",
+    bottom: 16,
+    alignItems: "center",
+  },
+
+  // ── Fanned stat cards ──
+  fannedRow: {
+    flexDirection: "row",
     justifyContent: "center",
-    backgroundColor: "#FFF",
+    alignItems: "flex-end",
+    marginBottom: 24,
+    paddingHorizontal: 16,
+    gap: -12,
   },
-  statsRow: { flexDirection: "row", gap: 12, marginBottom: 16 },
-  statCard: {
-    flex: 1,
-    backgroundColor: "#FFF",
-    borderRadius: 16,
-    padding: 16,
+  fannedCard: {
     alignItems: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    borderRadius: 20,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    width: 110,
   },
-  sectionCard: {
-    backgroundColor: "#FFF",
+  fannedLeft: {
+    transform: [{ rotate: "-8deg" }, { translateY: 6 }],
+    zIndex: 1,
+  },
+  fannedCenter: {
+    transform: [{ scale: 1.08 }],
+    zIndex: 3,
+    paddingVertical: 20,
+  },
+  fannedRight: {
+    transform: [{ rotate: "8deg" }, { translateY: 6 }],
+    zIndex: 1,
+  },
+
+  // ── Quick stats ──
+  quickStatsRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 20,
+  },
+  quickStat: {
+    flex: 1,
+    alignItems: "center",
     borderRadius: 16,
+    paddingVertical: 14,
+  },
+
+  sectionCard: {
+    borderRadius: 20,
     padding: 20,
     marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
   },
   gradeBar: {
     flexDirection: "row",
@@ -223,22 +342,26 @@ const s = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: "#F5F0EB",
     gap: 12,
   },
   struggledDot: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#FF4757",
     alignItems: "center",
     justifyContent: "center",
   },
   doneBtn: {
-    backgroundColor: "#E8646A",
-    borderRadius: 14,
+    borderRadius: 16,
+    paddingVertical: 18,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  studyAgainBtn: {
+    borderRadius: 16,
+    borderWidth: 2,
     paddingVertical: 16,
     alignItems: "center",
-    marginTop: 8,
+    marginTop: 12,
   },
 });

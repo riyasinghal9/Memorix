@@ -50,8 +50,8 @@ export function ShareSection({ deckId }: Props) {
         <View style={{ marginBottom: 14 }}>
           {sharedUsers.map((u) => (
             <View key={u.id} style={s.userRow}>
-              <View style={s.avatar}>
-                <Text style={{ fontSize: t.small, fontWeight: "700", color: "#6C63FF" }}>
+              <View style={[s.avatar, { backgroundColor: colors.accentLight }]}>
+                <Text style={{ fontSize: t.small, fontWeight: "700", color: colors.purple }}>
                   {u.email[0].toUpperCase()}
                 </Text>
               </View>
@@ -66,13 +66,14 @@ export function ShareSection({ deckId }: Props) {
           placeholder="friend@email.com"
           value={shareEmail}
           onChangeText={setShareEmail}
-          style={[s.input, { fontSize: t.label, flex: 1, marginBottom: 0 }]}
-          placeholderTextColor="#AAA"
+          style={[s.input, { fontSize: t.label, flex: 1, marginBottom: 0, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
+          placeholderTextColor={colors.textMuted}
           keyboardType="email-address"
           autoCapitalize="none"
+          accessibilityLabel="Email to share with"
         />
-        <TouchableOpacity style={s.shareBtn} onPress={handleShare}>
-          <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Share</Text>
+        <TouchableOpacity style={[s.shareBtn, { backgroundColor: colors.purple }]} onPress={handleShare}>
+          <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Share</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -90,21 +91,16 @@ const s = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#EDE9FF",
     alignItems: "center",
     justifyContent: "center",
   },
   input: {
-    backgroundColor: "#F5F6FA",
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: "#ECECF0",
-    color: "#333",
   },
   shareBtn: {
-    backgroundColor: "#6C63FF",
     borderRadius: 12,
     paddingHorizontal: 20,
     justifyContent: "center",

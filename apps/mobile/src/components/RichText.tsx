@@ -1,5 +1,6 @@
 import React from "react";
 import { Text, type TextStyle, type StyleProp } from "react-native";
+import { useTheme } from "../hooks/useTheme";
 
 /**
  * Lightweight Markdown-lite renderer for flashcard content.
@@ -79,23 +80,24 @@ type Props = {
   style?: StyleProp<TextStyle>;
   /** Override colors for specific token types */
   highlightColor?: string;
-  /** For dark backgrounds, adjusts code bg */
-  darkMode?: boolean;
+  numberOfLines?: number;
 };
 
-export function RichText({ children, style, highlightColor, darkMode }: Props) {
+export function RichText({ children, style, highlightColor, numberOfLines }: Props) {
+  const { colors } = useTheme();
+  const isDark = colors.mode === "dark";
   const tokens = tokenize(children ?? "");
 
   return (
-    <Text style={style}>
+    <Text style={style} numberOfLines={numberOfLines}>
       {tokens.map((tok, i) => {
         const tokenStyle: TextStyle = { ...TOKEN_STYLES[tok.type] };
 
-        if (tok.type === "highlight" && highlightColor) {
-          tokenStyle.backgroundColor = highlightColor;
+        if (tok.type === "highlight") {
+          tokenStyle.backgroundColor = highlightColor ?? (isDark ? "rgba(255,224,130,0.25)" : "#FFE082");
         }
-        if (tok.type === "code" && darkMode) {
-          tokenStyle.backgroundColor = "rgba(255,255,255,0.12)";
+        if (tok.type === "code") {
+          tokenStyle.backgroundColor = isDark ? "rgba(255,255,255,0.12)" : "rgba(128,128,128,0.12)";
         }
 
         return (

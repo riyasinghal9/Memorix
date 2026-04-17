@@ -9,6 +9,7 @@ import {
   useAudioRecorder, RecordingPresets,
   requestRecordingPermissionsAsync, setAudioModeAsync,
 } from "expo-audio";
+import { X as XIcon } from "lucide-react-native";
 import { api } from "../../api";
 import { useResponsive } from "../../hooks/useResponsive";
 import { useTheme } from "../../hooks/useTheme";
@@ -109,7 +110,7 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
     try {
       const card = cardType === "basic"
         ? await api.addCard(deckId, front.trim(), back.trim(), category)
-        : await api.addClozeCard(deckId, clozeText.trim(), clozeText.trim(), category);
+        : await api.addClozeCard(deckId, clozeText.trim(), back.trim() || clozeText.trim(), category);
 
       if (selectedImage && card.id) {
         try { await api.uploadCardImage(card.id, selectedImage, "image.jpg"); }
@@ -132,49 +133,60 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
       {/* Card type selector */}
       <View style={s.row}>
         <TouchableOpacity
-          style={[s.typeBtn, cardType === "basic" && s.typeBtnActive]}
+          style={[s.typeBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, cardType === "basic" && { borderColor: colors.purple }]}
           onPress={() => setCardType("basic")}
+          accessibilityLabel="Basic Q and A card type"
+          accessibilityRole="radio"
+          accessibilityState={{ selected: cardType === "basic" }}
         >
-          <Text style={[s.typeBtnText, { fontSize: t.label }, cardType === "basic" && s.typeBtnTextActive]}>
+          <Text style={[s.typeBtnText, { fontSize: t.label, color: colors.textMuted }, cardType === "basic" && { color: colors.purple }]}>
             Basic Q&A
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[s.typeBtn, cardType === "cloze" && s.typeBtnActive]}
+          style={[s.typeBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, cardType === "cloze" && { borderColor: colors.purple }]}
           onPress={() => setCardType("cloze")}
+          accessibilityLabel="Fill in the blank card type"
+          accessibilityRole="radio"
+          accessibilityState={{ selected: cardType === "cloze" }}
         >
-          <Text style={[s.typeBtnText, { fontSize: t.label }, cardType === "cloze" && s.typeBtnTextActive]}>
+          <Text style={[s.typeBtnText, { fontSize: t.label, color: colors.textMuted }, cardType === "cloze" && { color: colors.purple }]}>
             Fill-in-Blank
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Category selector */}
-      <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
-        Card Category
-      </Text>
-      <View style={s.row}>
-        <TouchableOpacity
-          style={[s.typeBtn, category === "factual" && s.categoryFactualActive]}
-          onPress={() => setCategory("factual")}
-        >
-          <Text style={{ fontSize: t.label, fontWeight: "700", color: "#1565C0", marginBottom: 2 }}>F</Text>
-          <Text style={[s.typeBtnText, { fontSize: t.label }, category === "factual" && s.categoryFactualTextActive]}>
-            Factual
-          </Text>
-          <Text style={{ fontSize: t.tiny, color: "#AAA", textAlign: "center", marginTop: 2 }}>Direct recall</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[s.typeBtn, category === "conceptual" && s.categoryConceptualActive]}
-          onPress={() => setCategory("conceptual")}
-        >
-          <Text style={{ fontSize: t.label, fontWeight: "700", color: "#2E7D32", marginBottom: 2 }}>C</Text>
-          <Text style={[s.typeBtnText, { fontSize: t.label }, category === "conceptual" && s.categoryConceptualTextActive]}>
-            Conceptual
-          </Text>
-          <Text style={{ fontSize: t.tiny, color: "#AAA", textAlign: "center", marginTop: 2 }}>Understanding</Text>
-        </TouchableOpacity>
-      </View>
+      <><Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
+    Card Category
+  </Text><View style={s.row}>
+      <TouchableOpacity
+        style={[s.typeBtn, category === "factual" && { backgroundColor: colors.categoryFactualBg, borderColor: colors.categoryFactual }]}
+        onPress={() => setCategory("factual")}
+        accessibilityLabel="Factual category"
+        accessibilityRole="radio"
+        accessibilityState={{ selected: category === "factual" }}
+      >
+        <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.categoryFactual, marginBottom: 2 }}>F</Text>
+        <Text style={[s.typeBtnText, { fontSize: t.label }, category === "factual" && { color: colors.categoryFactual }]}>
+          Factual
+        </Text>
+        <Text style={{ fontSize: t.tiny, color: colors.textMuted, textAlign: "center", marginTop: 2 }}>Direct recall</Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[s.typeBtn, category === "conceptual" && { backgroundColor: colors.categoryConceptualBg, borderColor: colors.categoryConceptual }]}
+        onPress={() => setCategory("conceptual")}
+        accessibilityLabel="Conceptual category"
+        accessibilityRole="radio"
+        accessibilityState={{ selected: category === "conceptual" }}
+      >
+        <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.categoryConceptual, marginBottom: 2 }}>C</Text>
+        <Text style={[s.typeBtnText, { fontSize: t.label }, category === "conceptual" && { color: colors.categoryConceptual }]}>
+          Conceptual
+        </Text>
+        <Text style={{ fontSize: t.tiny, color: colors.textMuted, textAlign: "center", marginTop: 2 }}>Understanding</Text>
+      </TouchableOpacity>
+    </View></>
 
       {/* Card content inputs */}
       {cardType === "basic" ? (
@@ -185,9 +197,10 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
             value={front}
             onChangeText={setFront}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setFrontSelection(sel); }}
-            style={[s.input, { fontSize: t.body }]}
-            placeholderTextColor="#AAA"
+            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
+            placeholderTextColor={colors.textMuted}
             multiline
+            accessibilityLabel="Card front question"
           />
           <FormattingToolbar value={back} onChangeText={setBack} selection={backSelection} compact />
           <TextInput
@@ -195,35 +208,44 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
             value={back}
             onChangeText={setBack}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setBackSelection(sel); }}
-            style={[s.input, { fontSize: t.body }]}
-            placeholderTextColor="#AAA"
+            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
+            placeholderTextColor={colors.textMuted}
             multiline
+            accessibilityLabel="Card back answer"
           />
         </>
       ) : (
         <>
-          <View style={s.clozeInfo}>
-            <Text style={{ fontSize: t.tiny, color: "#6C63FF", fontWeight: "600" }}>Cloze Format</Text>
-            <Text style={{ fontSize: t.tiny, color: "#888", marginTop: 4 }}>
-              Use {`{{c1::answer}}`} to mark blanks
+          <View style={[s.clozeInfo, { backgroundColor: colors.bgInput }]}>
+            <Text style={{ fontSize: t.tiny, color: colors.purple, fontWeight: "600" }}>Cloze Format</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 4 }}>
+              Use {`{{blank}}`} to mark the answer
             </Text>
           </View>
           <FormattingToolbar value={clozeText} onChangeText={setClozeText} selection={clozeSelection} compact />
           <TextInput
-            placeholder="Example: The powerhouse of the cell is {{c1::mitochondria}}."
+            placeholder="Example: The powerhouse of the cell is {{blank}}."
             value={clozeText}
             onChangeText={setClozeText}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setClozeSelection(sel); }}
-            style={[s.input, { fontSize: t.body, minHeight: 100 }]}
-            placeholderTextColor="#AAA"
+            style={[s.input, { fontSize: t.body, minHeight: 100, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
+            placeholderTextColor={colors.textMuted}
             multiline
+            accessibilityLabel="Cloze deletion text"
+          />
+          <TextInput
+            placeholder="Answer (what fills the blank)"
+            value={back}
+            onChangeText={setBack}
+            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="Cloze answer"
           />
           {clozeText.trim() && (
-            <View style={s.clozePreview}>
-              <Text style={{ fontSize: t.tiny, fontWeight: "600", color: "#888", marginBottom: 6 }}>Preview:</Text>
-              <Text style={{ fontSize: t.small, color: "#333" }}>
-                {clozeText.replace(/\{\{c\d+::([^:}]+)(?:::([^}]+))?\}\}/g, (_, _answer, hint) =>
-                  hint ? `[${hint}]` : "[...]"
+            <View style={[s.clozePreview, { backgroundColor: colors.bgInput, borderColor: colors.border }]}>
+              <Text style={{ fontSize: t.tiny, fontWeight: "500", color: colors.textMuted, marginBottom: 6 }}>Preview:</Text>
+              <Text style={{ fontSize: t.small, color: colors.text }}>
+                {clozeText.replace(/\{\{blank\}\}/g, "[...]"
                 )}
               </Text>
             </View>
@@ -232,52 +254,52 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
       )}
 
       {/* Media attachments */}
-      <View style={{ marginBottom: 16 }}>
-        <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
-          Add Media (Optional)
-        </Text>
+      <><View style={{ marginBottom: 16 }}>
+    <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textSecondary, marginBottom: 8 }}>
+      Add Media (Optional)
+    </Text>
 
-        <TouchableOpacity style={s.mediaBtn} onPress={pickImage}>
-          <Text style={{ fontSize: t.small, marginRight: 8, fontWeight: "600", color: "#6C63FF" }}>Image</Text>
-          <Text style={{ fontSize: t.small, color: "#6C63FF", fontWeight: "600" }}>
-            {selectedImage ? "Change Image" : "Add Image"}
-          </Text>
+    <TouchableOpacity style={[s.mediaBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }]} onPress={pickImage} accessibilityLabel={selectedImage ? "Change image" : "Add image"} accessibilityRole="button">
+      <Text style={{ fontSize: t.small, marginRight: 8, fontWeight: "600", color: colors.purple }}>Image</Text>
+      <Text style={{ fontSize: t.small, color: colors.purple, fontWeight: "600" }}>
+        {selectedImage ? "Change Image" : "Add Image"}
+      </Text>
+    </TouchableOpacity>
+    {selectedImage && (
+      <View style={s.mediaPreview}>
+        <Image source={{ uri: selectedImage }} style={s.imagePreview} resizeMode="cover" />
+        <TouchableOpacity style={s.removeMediaBtn} onPress={() => setSelectedImage(null)}>
+          <XIcon size={16} color="#FFF" />
         </TouchableOpacity>
-        {selectedImage && (
-          <View style={s.mediaPreview}>
-            <Image source={{ uri: selectedImage }} style={s.imagePreview} resizeMode="cover" />
-            <TouchableOpacity style={s.removeMediaBtn} onPress={() => setSelectedImage(null)}>
-              <Text style={{ color: "#FFF", fontSize: t.heading, fontWeight: "700" }}>X</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={[s.mediaBtn, isRecording && s.mediaBtnRecording]}
-          onPress={isRecording ? stopRecording : startRecording}
-        >
-          <Text style={{ fontSize: t.small, marginRight: 8, fontWeight: "600", color: isRecording ? "#FF4757" : "#FF6B6B" }}>
-            {isRecording ? "Stop" : "Rec"}
-          </Text>
-          <Text style={{ fontSize: t.small, color: isRecording ? "#FF4757" : "#FF6B6B", fontWeight: "600" }}>
-            {isRecording ? "Stop Recording" : selectedAudio ? "Re-record Audio" : "Record Audio"}
-          </Text>
-        </TouchableOpacity>
-        {selectedAudio && !isRecording && (
-          <View style={s.audioPreview}>
-            <Text style={{ fontSize: t.tiny, color: "#888" }}>Audio recorded</Text>
-            <TouchableOpacity onPress={() => setSelectedAudio(null)}>
-              <Text style={{ fontSize: t.small, color: "#FF4757", fontWeight: "600" }}>Remove</Text>
-            </TouchableOpacity>
-          </View>
-        )}
       </View>
+    )}
 
-      <TouchableOpacity style={s.addBtn} onPress={handleAdd}>
-        <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>
-          + Add {cardType === "basic" ? "Basic" : "Cloze"} Card
-        </Text>
-      </TouchableOpacity>
+    <TouchableOpacity
+      style={[s.mediaBtn, { backgroundColor: colors.bgInput, borderColor: colors.borderLight }, isRecording && { borderColor: colors.danger }]}
+      onPress={isRecording ? stopRecording : startRecording}
+      accessibilityLabel={isRecording ? "Stop recording audio" : "Record audio"}
+      accessibilityRole="button"
+    >
+      <Text style={{ fontSize: t.small, marginRight: 8, fontWeight: "600", color: isRecording ? colors.danger : colors.accent }}>
+        {isRecording ? "Stop" : "Rec"}
+      </Text>
+      <Text style={{ fontSize: t.small, color: isRecording ? colors.danger : colors.accent, fontWeight: "600" }}>
+        {isRecording ? "Stop Recording" : selectedAudio ? "Re-record Audio" : "Record Audio"}
+      </Text>
+    </TouchableOpacity>
+    {selectedAudio && !isRecording && (
+      <View style={[s.audioPreview, { backgroundColor: colors.bgInput }]}>
+        <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Audio recorded</Text>
+        <TouchableOpacity onPress={() => setSelectedAudio(null)}>
+          <Text style={{ fontSize: t.small, color: colors.danger, fontWeight: "600" }}>Remove</Text>
+        </TouchableOpacity>
+      </View>
+    )}
+  </View><TouchableOpacity style={[s.addBtn, { backgroundColor: colors.success }]} onPress={handleAdd} accessibilityLabel={`Add ${cardType === "basic" ? "basic" : "cloze"} card`} accessibilityRole="button">
+      <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>
+        + Add {cardType === "basic" ? "Basic" : "Cloze"} Card
+      </Text>
+    </TouchableOpacity></>
     </View>
   );
 }
@@ -293,74 +315,38 @@ const s = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: "center",
-    backgroundColor: "#F5F6FA",
     borderWidth: 2,
-    borderColor: "#ECECF0",
-  },
-  typeBtnActive: {
-    backgroundColor: "#EDE9FF",
-    borderColor: "#6C63FF",
   },
   typeBtnText: {
     fontWeight: "600",
-    color: "#888",
-  },
-  typeBtnTextActive: {
-    color: "#6C63FF",
-  },
-  categoryFactualActive: {
-    backgroundColor: "#E3F2FD",
-    borderColor: "#1565C0",
-  },
-  categoryFactualTextActive: {
-    color: "#1565C0",
-  },
-  categoryConceptualActive: {
-    backgroundColor: "#E8F5E9",
-    borderColor: "#2E7D32",
-  },
-  categoryConceptualTextActive: {
-    color: "#2E7D32",
   },
   input: {
-    backgroundColor: "#F5F6FA",
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#ECECF0",
-    color: "#333",
   },
   clozeInfo: {
-    backgroundColor: "#F0F4FF",
     padding: 10,
     borderRadius: 8,
     marginBottom: 12,
   },
   clozePreview: {
-    backgroundColor: "#FFF9E6",
     padding: 12,
     borderRadius: 8,
     marginTop: -4,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#FFD966",
   },
   mediaBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#F5F6FA",
     borderRadius: 12,
     paddingVertical: 12,
     marginBottom: 8,
     borderWidth: 1,
-    borderColor: "#ECECF0",
-  },
-  mediaBtnRecording: {
-    backgroundColor: "#FFF0F0",
-    borderColor: "#FF4757",
   },
   mediaPreview: {
     position: "relative",
@@ -388,13 +374,11 @@ const s = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#F0FFF4",
     padding: 12,
     borderRadius: 8,
     marginBottom: 8,
   },
   addBtn: {
-    backgroundColor: "#00B894",
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",

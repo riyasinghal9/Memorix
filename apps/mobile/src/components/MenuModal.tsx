@@ -1,18 +1,22 @@
 import React, { useEffect, useState, useRef } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Linking, Share, Animated, TouchableWithoutFeedback, useWindowDimensions } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Modal, Linking, Share, Animated, TouchableWithoutFeedback, useWindowDimensions, Platform } from "react-native";
 import { api, clearToken } from "../api";
 import { Settings, ChevronDown, ChevronRight } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 
-type UserData = { displayName: string | null; email: string; tier: string };
-type MenuModalProps = { visible: boolean; onClose: () => void; onLogout: () => void; selectedCourse: string; onCourseChange: (course: string) => void };
+import { useTheme } from "../hooks/useTheme";
+import { COURSES } from "../constants";
 
-const courses = ["INICET", "NEET PG", "FMGE", "INI CET", "NEXT"];
+type UserData = { displayName: string | null; email: string; tier: string };
+type MenuModalProps = { visible: boolean; onClose: () => void; onLogout: () => void; onNavigate?: (screen: string) => void; selectedCourse: string; onCourseChange: (course: string) => void };
+
+const courses = COURSES;
 const MAX_MENU_WIDTH = 400;
 
-export function MenuModal({ visible, onClose, onLogout, selectedCourse, onCourseChange }: MenuModalProps) {
+export function MenuModal({ visible, onClose, onLogout, onNavigate, selectedCourse, onCourseChange }: MenuModalProps) {
   const { width: screenWidth } = useWindowDimensions();
   const { typography: t } = useResponsive();
+  const { colors } = useTheme();
   const MENU_WIDTH = Math.min(screenWidth * 0.85, MAX_MENU_WIDTH);
 
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -44,15 +48,12 @@ export function MenuModal({ visible, onClose, onLogout, selectedCourse, onCourse
   const initial = () => (user?.displayName?.charAt(0) || user?.email?.charAt(0) || "U").toUpperCase();
   const name = () => user?.displayName || user?.email?.split("@")[0] || "User";
 
-  const handleLogout = async () => { await clearToken(); onClose(); onLogout(); };
+  const handleLogout = async () => { await api.logout().catch(() => {}); await clearToken(); onClose(); onLogout(); };
   const handleShare = async () => { try { await Share.share({ message: "Check out Memorix - The best flashcard app for medical exams!" }); } catch {} };
 
   const menuItems = [
-    { label: "Learn More", onPress: () => {} }, { label: "FAQ", onPress: () => {} },
-    { label: "Contact us", onPress: () => {} }, { label: "About us", onPress: () => {} },
-    { label: "Rate us", onPress: () => Linking.openURL("https://apps.apple.com") },
-    { label: "T&C", onPress: () => {} }, { label: "Share the app", onPress: handleShare },
-    { label: "Report video piracy", onPress: () => {} },
+    { label: "Share the app", onPress: handleShare },
+    { label: "Rate us", onPress: () => Linking.openURL(Platform.OS === "ios" ? "https://apps.apple.com/app/memorix" : "https://play.google.com/store/apps/details?id=com.memorix") },
   ];
 
   if (!visible) return null;
@@ -61,27 +62,27 @@ export function MenuModal({ visible, onClose, onLogout, selectedCourse, onCourse
     <Modal visible={visible} transparent animationType="none" onRequestClose={onClose}>
       <View style={s.overlay}>
         <TouchableWithoutFeedback onPress={onClose}><Animated.View style={[s.backdrop, { opacity: fadeAnim }]} /></TouchableWithoutFeedback>
-        <Animated.View style={[s.menuContainer, { width: MENU_WIDTH, transform: [{ translateX: slideAnim }] }]}>
+        <Animated.View style={[s.menuContainer, { width: MENU_WIDTH, backgroundColor: colors.accent, transform: [{ translateX: slideAnim }] }]}>
           {/* Header */}
           <View style={s.header}><Text style={{ fontSize: t.caption, color: "#FFF", opacity: 0.85, fontWeight: "500" }}>{fmt(currentTime)}  •  {fmtD(currentTime)}</Text></View>
 
           {/* Profile */}
           <View style={s.profileSection}>
             <View style={{ position: "relative" }}>
-              <View style={s.avatar}><Text style={{ fontSize: t.pageTitle, fontWeight: "700", color: "#FF6B6B" }}>{initial()}</Text></View>
+              <View style={[s.avatar, { backgroundColor: "#FFF", borderWidth: 3, borderColor: colors.gold }]}><Text style={{ fontSize: t.pageTitle, fontWeight: "700", color: colors.accent }}>{initial()}</Text></View>
               {user?.tier === "PRO"
-                ? <View style={s.proBadge}><Text style={{ fontSize: t.tiny, fontWeight: "800", color: "#333" }}>PRO</Text></View>
-                : <View style={s.freeBadge}><Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FF6B6B" }}>FREE</Text></View>}
+                ? <View style={[s.proBadge, { backgroundColor: colors.gold }]}><Text style={{ fontSize: t.tiny, fontWeight: "800", color: "#333" }}>PRO</Text></View>
+                : <View style={[s.freeBadge, { backgroundColor: "#FFF" }]}><Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.accent }}>FREE</Text></View>}
             </View>
             <View style={{ marginLeft: 16, flex: 1 }}>
               <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: "#FFF", marginBottom: 6 }}>{name()}</Text>
-              <TouchableOpacity style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Settings size={14} color="#FFF" /><Text style={{ fontSize: t.label, color: "#FFF", opacity: 0.85 }}>Settings</Text></TouchableOpacity>
+              <TouchableOpacity style={{ flexDirection: "row", alignItems: "center", gap: 6 }} onPress={() => { onClose(); onNavigate?.("Settings"); }} accessibilityLabel="Open settings" accessibilityRole="button"><Settings size={14} color="#FFF" /><Text style={{ fontSize: t.label, color: "#FFF", opacity: 0.85 }}>Settings</Text></TouchableOpacity>
             </View>
           </View>
 
           <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
             {/* Course */}
-            <TouchableOpacity style={s.menuItemLarge} onPress={() => setShowCourseSelection(!showCourseSelection)}>
+            <TouchableOpacity style={s.menuItemLarge} onPress={() => setShowCourseSelection(!showCourseSelection)} accessibilityLabel="Select course" accessibilityRole="button">
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: "#FFF" }}>Your Course</Text>
                 <Text style={{ fontSize: t.small, color: "#FFF", opacity: 0.75, marginTop: 4 }}>Currently: {selectedCourse}</Text>
@@ -92,30 +93,22 @@ export function MenuModal({ visible, onClose, onLogout, selectedCourse, onCourse
             {showCourseSelection && (
               <View style={s.courseList}>
                 {courses.map((c) => (
-                  <TouchableOpacity key={c} style={[s.courseItem, selectedCourse === c && s.courseItemActive]} onPress={() => { onCourseChange(c); setShowCourseSelection(false); }}>
+                  <TouchableOpacity key={c} style={[s.courseItem, selectedCourse === c && s.courseItemActive]} onPress={() => { onCourseChange(c); setShowCourseSelection(false); }} accessibilityLabel={`Select ${c}`} accessibilityRole="radio" accessibilityState={{ selected: selectedCourse === c }}>
                     <Text style={{ fontSize: t.body, color: "#FFF", opacity: selectedCourse === c ? 1 : 0.9, fontWeight: selectedCourse === c ? "700" : "400" }}>{c}</Text>
-                    {selectedCourse === c && <Text style={{ fontSize: t.heading, color: "#FFD700", fontWeight: "700" }}>Selected</Text>}
+                    {selectedCourse === c && <Text style={{ fontSize: t.heading, color: colors.gold, fontWeight: "700" }}>Selected</Text>}
                   </TouchableOpacity>
                 ))}
               </View>
             )}
 
-              <TouchableOpacity style={s.menuItemLarge}>
-              <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: "#FFF" }}>Your Plan Validity</Text>
-              <ChevronRight size={20} color="#FFF" />
-            </TouchableOpacity>
-
-            <View style={s.divider} />
-            <TouchableOpacity style={s.menuItem}><Text style={{ fontSize: t.heading, fontWeight: "700", color: "#FFF" }}>Buy Plan</Text></TouchableOpacity>
-            <TouchableOpacity style={s.menuItem}><Text style={{ fontSize: t.heading, fontWeight: "700", color: "#FFF" }}>Get Free Extension</Text></TouchableOpacity>
             <View style={s.divider} />
 
             {menuItems.map((item, i) => (
-              <TouchableOpacity key={i} style={s.menuItem} onPress={item.onPress}><Text style={{ fontSize: t.body, color: "#FFF", opacity: 0.9 }}>{item.label}</Text></TouchableOpacity>
+              <TouchableOpacity key={i} style={s.menuItem} onPress={item.onPress} accessibilityLabel={item.label} accessibilityRole="button"><Text style={{ fontSize: t.body, color: "#FFF", opacity: 0.9 }}>{item.label}</Text></TouchableOpacity>
             ))}
 
             <View style={s.divider} />
-            <TouchableOpacity style={s.menuItem} onPress={handleLogout}><Text style={{ fontSize: t.body, fontWeight: "600", color: "#FFD700" }}>Logout</Text></TouchableOpacity>
+            <TouchableOpacity style={s.menuItem} onPress={handleLogout} accessibilityLabel="Log out" accessibilityRole="button"><Text style={{ fontSize: t.body, fontWeight: "600", color: colors.gold }}>Logout</Text></TouchableOpacity>
             <View style={{ height: 20 }} />
           </ScrollView>
 
@@ -129,12 +122,12 @@ export function MenuModal({ visible, onClose, onLogout, selectedCourse, onCourse
 const s = StyleSheet.create({
   overlay: { flex: 1 },
   backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
-  menuContainer: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: "#FF6B6B", shadowColor: "#000", shadowOffset: { width: 2, height: 0 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 10 },
+  menuContainer: { position: "absolute", left: 0, top: 0, bottom: 0, shadowColor: "#000", shadowOffset: { width: 2, height: 0 }, shadowOpacity: 0.25, shadowRadius: 10, elevation: 10 },
   header: { paddingHorizontal: 24, paddingTop: 60, paddingBottom: 16 },
   profileSection: { flexDirection: "row", alignItems: "center", paddingHorizontal: 24, paddingVertical: 20, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.15)" },
-  avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#FFF", borderWidth: 3, borderColor: "#FFD700", alignItems: "center", justifyContent: "center" },
-  proBadge: { position: "absolute", bottom: -4, alignSelf: "center", backgroundColor: "#FFD700", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
-  freeBadge: { position: "absolute", bottom: -4, alignSelf: "center", backgroundColor: "#FFF", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  avatar: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center" },
+  proBadge: { position: "absolute", bottom: -4, alignSelf: "center", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10 },
+  freeBadge: { position: "absolute", bottom: -4, alignSelf: "center", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
   menuItemLarge: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 24, paddingVertical: 18 },
   courseList: { backgroundColor: "rgba(0,0,0,0.15)", marginHorizontal: 16, borderRadius: 12, marginBottom: 8, overflow: "hidden" },
   courseItem: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.1)" },

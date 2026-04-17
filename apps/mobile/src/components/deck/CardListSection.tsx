@@ -26,8 +26,29 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
   const [editFront, setEditFront]       = useState("");
   const [editBack, setEditBack]         = useState("");
   const [editCategory, setEditCategory] = useState<"factual" | "conceptual">("factual");
+  const [progressLoading, setProgressLoading] = useState<string | null>(null);
 
   const cols = gridColumns(1, 2, 3);
+
+  async function showProgress(cardId: string) {
+    try {
+      setProgressLoading(cardId);
+      const p = await api.getProgress(cardId);
+      const lines = [
+        `Easiness: ${p.easiness?.toFixed(2) ?? "—"}`,
+        `Interval: ${p.interval ?? 0} days`,
+        `Repetitions: ${p.repetitions ?? 0}`,
+        `Next review: ${p.nextReview ? new Date(p.nextReview).toLocaleDateString() : "Not scheduled"}`,
+        `Total reviews: ${p.totalReviews ?? 0}`,
+        `Correct: ${p.correctReviews ?? 0}`,
+      ];
+      Alert.alert("Card Progress", lines.join("\n"));
+    } catch {
+      Alert.alert("Progress", "No progress data available for this card yet.");
+    } finally {
+      setProgressLoading(null);
+    }
+  }
 
   function startEdit(card: Card) {
     setEditingCardId(card.id);
@@ -89,7 +110,7 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
       return (
         <View
           key={card.id}
-          style={[s.cardItem, { flexDirection: "column", borderColor: "#6C63FF", backgroundColor: colors.bgInput }]}
+          style={[s.cardItem, { flexDirection: "column", borderColor: colors.purple, backgroundColor: colors.bgInput }]}
         >
           <TextInput
             value={editFront}
@@ -98,6 +119,7 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
             placeholder="Front (question)"
             placeholderTextColor={colors.textMuted}
             multiline
+            accessibilityLabel="Edit card front"
           />
           <TextInput
             value={editBack}
@@ -106,35 +128,46 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
             placeholder="Back (answer)"
             placeholderTextColor={colors.textMuted}
             multiline
+            accessibilityLabel="Edit card back"
           />
           <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
             <TouchableOpacity
-              style={[s.categoryBtn, { flex: 1 }, editCategory === "factual" && s.categoryFactualActive]}
+              style={[s.categoryBtn, { flex: 1, backgroundColor: colors.bgInput, borderColor: colors.borderLight }, editCategory === "factual" && { backgroundColor: colors.categoryFactualBg, borderColor: colors.categoryFactual }]}
               onPress={() => setEditCategory("factual")}
+              accessibilityLabel="Factual category"
+              accessibilityRole="radio"
+              accessibilityState={{ selected: editCategory === "factual" }}
             >
-              <Text style={{ fontSize: t.tiny, fontWeight: "600", color: editCategory === "factual" ? "#1565C0" : "#888" }}>
+              <Text style={{ fontSize: t.tiny, fontWeight: "600", color: editCategory === "factual" ? colors.categoryFactual : colors.textMuted }}>
                 Factual
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[s.categoryBtn, { flex: 1 }, editCategory === "conceptual" && s.categoryConceptualActive]}
+              style={[s.categoryBtn, { flex: 1, backgroundColor: colors.bgInput, borderColor: colors.borderLight }, editCategory === "conceptual" && { backgroundColor: colors.categoryConceptualBg, borderColor: colors.categoryConceptual }]}
               onPress={() => setEditCategory("conceptual")}
+              accessibilityLabel="Conceptual category"
+              accessibilityRole="radio"
+              accessibilityState={{ selected: editCategory === "conceptual" }}
             >
-              <Text style={{ fontSize: t.tiny, fontWeight: "600", color: editCategory === "conceptual" ? "#2E7D32" : "#888" }}>
+              <Text style={{ fontSize: t.tiny, fontWeight: "600", color: editCategory === "conceptual" ? colors.categoryConceptual : colors.textMuted }}>
                 Conceptual
               </Text>
             </TouchableOpacity>
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TouchableOpacity
-              style={{ flex: 1, backgroundColor: "#00B894", borderRadius: 10, paddingVertical: 10, alignItems: "center" }}
+              style={{ flex: 1, backgroundColor: colors.success, borderRadius: 10, paddingVertical: 10, alignItems: "center" }}
               onPress={saveEdit}
+              accessibilityLabel="Save card edit"
+              accessibilityRole="button"
             >
-              <Text style={{ fontSize: t.label, fontWeight: "700", color: "#FFF" }}>Save</Text>
+              <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.textInverse }}>Save</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={{ flex: 1, backgroundColor: colors.bgInput, borderRadius: 10, paddingVertical: 10, alignItems: "center" }}
               onPress={() => setEditingCardId(null)}
+              accessibilityLabel="Cancel editing"
+              accessibilityRole="button"
             >
               <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textSecondary }}>Cancel</Text>
             </TouchableOpacity>
@@ -150,30 +183,33 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
         style={[s.cardItem, { backgroundColor: colors.bgInput, borderColor: colors.border }]}
         onPress={() => setFlippedCard(isFlipped ? null : card.id)}
         onLongPress={() => onLongPress(card)}
+        accessibilityLabel={`Card ${idx + 1}: ${card.front.slice(0, 40)}`}
+        accessibilityRole="button"
+        accessibilityHint="Tap to flip, long press for actions"
       >
-        <View style={s.cardNumber}>
-          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FFF" }}>{idx + 1}</Text>
+        <View style={[s.cardNumber, { backgroundColor: colors.accent }]}>
+          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.textInverse }}>{idx + 1}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 4 }}>
-            <RichText style={{ fontSize: t.label, fontWeight: "600", color: colors.text, flex: 1 }}>
+            <RichText style={{ fontSize: t.label, fontWeight: "600", color: colors.text, flex: 1 }} numberOfLines={2}>
               {card.front}
             </RichText>
             <View style={{ flexDirection: "row", marginLeft: 8, gap: 4 }}>
               {card.category && (
                 <View style={{
-                  backgroundColor: card.category === "conceptual" ? "#E8F5E9" : "#E3F2FD",
+                  backgroundColor: card.category === "conceptual" ? colors.categoryConceptualBg : colors.categoryFactualBg,
                   borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2,
                 }}>
-                  <Text style={{ fontSize: t.tiny, fontWeight: "600", color: card.category === "conceptual" ? "#2E7D32" : "#1565C0" }}>
+                  <Text style={{ fontSize: t.tiny, fontWeight: "600", color: card.category === "conceptual" ? colors.categoryConceptual : colors.categoryFactual }}>
                     {card.category === "conceptual" ? "C" : "F"}
                   </Text>
                 </View>
               )}
               {hasMedia && (
                 <>
-                  {card.imageUrl && <Text style={{ fontSize: t.tiny, color: "#6C63FF", fontWeight: "600" }}>IMG</Text>}
-                  {card.audioUrl && <Text style={{ fontSize: t.tiny, color: "#FF6B6B", fontWeight: "600" }}>AUD</Text>}
+                  {card.imageUrl && <Text style={{ fontSize: t.tiny, color: colors.purple, fontWeight: "600" }}>IMG</Text>}
+                  {card.audioUrl && <Text style={{ fontSize: t.tiny, color: colors.accent, fontWeight: "600" }}>AUD</Text>}
                 </>
               )}
             </View>
@@ -185,11 +221,21 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
               </RichText>
               {isOwner && (
                 <View style={{ flexDirection: "row", gap: 12, marginTop: 10 }}>
-                  <TouchableOpacity onPress={() => startEdit(card)}>
-                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#6C63FF" }}>Edit</Text>
+                  <TouchableOpacity onPress={() => startEdit(card)} accessibilityLabel="Edit card" accessibilityRole="button">
+                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.purple }}>Edit</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => confirmDelete(card.id)}>
-                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: "#FF4757" }}>Delete</Text>
+                  <TouchableOpacity onPress={() => confirmDelete(card.id)} accessibilityLabel="Delete card" accessibilityRole="button">
+                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.danger }}>Delete</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => showProgress(card.id)} disabled={progressLoading === card.id} accessibilityLabel="View progress" accessibilityRole="button">
+                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.gradeEasy }}>{progressLoading === card.id ? "..." : "Progress"}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {!isOwner && (
+                <View style={{ flexDirection: "row", gap: 12, marginTop: 10 }}>
+                  <TouchableOpacity onPress={() => showProgress(card.id)} disabled={progressLoading === card.id} accessibilityLabel="View progress" accessibilityRole="button">
+                    <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.gradeEasy }}>{progressLoading === card.id ? "..." : "Progress"}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -225,7 +271,7 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
   if (loading) {
     return (
       <View style={{ alignItems: "center", paddingVertical: 24 }}>
-        <ActivityIndicator color="#FF6B6B" />
+        <ActivityIndicator color={colors.accent} />
       </View>
     );
   }
@@ -233,8 +279,8 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
   if (cards.length === 0) {
     return (
       <View style={{ alignItems: "center", paddingVertical: 24 }}>
-        <Text style={{ fontSize: t.body, color: "#888" }}>
-          {isOwner ? "No cards yet — add one below!" : "This deck is empty."}
+        <Text style={{ fontSize: t.body, color: colors.textMuted }}>
+          {isOwner ? "Add your first card below to get started." : "This deck has no cards yet."}
         </Text>
       </View>
     );
@@ -256,7 +302,6 @@ const s = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#FF6B6B",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -268,7 +313,7 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
   },
   input: {
-    borderRadius: 12,
+    borderRadius: 8,
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderWidth: 1,
@@ -277,16 +322,6 @@ const s = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 10,
     alignItems: "center",
-    backgroundColor: "#F5F6FA",
     borderWidth: 2,
-    borderColor: "#ECECF0",
-  },
-  categoryFactualActive: {
-    backgroundColor: "#E3F2FD",
-    borderColor: "#1565C0",
-  },
-  categoryConceptualActive: {
-    backgroundColor: "#E8F5E9",
-    borderColor: "#2E7D32",
   },
 });

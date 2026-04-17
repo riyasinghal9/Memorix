@@ -1,23 +1,24 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  Alert, Animated, Dimensions, Image, PanResponder, Share,
-  SafeAreaView, ScrollView, StatusBar, StyleSheet,
-  Text, TouchableOpacity, View,
+  Alert, Animated, Image, PanResponder, Share,
+  ScrollView, StatusBar, StyleSheet,
+  Text, TouchableOpacity, View, useWindowDimensions,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import NetInfo from "@react-native-community/netinfo";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { api, API_BASE_URL } from "../api";
 import { queueGrade, useOfflineSync } from "../offlineQueue";
-import { ChevronLeft, Play, Pause, Bookmark } from "lucide-react-native";
+import { ChevronLeft, Play, Pause, Bookmark, RotateCcw, ArrowRight } from "lucide-react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 import { useShake } from "../hooks/useShake";
+import { usePreventScreenshots } from "../hooks/usePreventScreenshots";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { RichText } from "../components/RichText";
 import * as SecureStore from "expo-secure-store";
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // Swipe thresholds
 const SWIPE_THRESHOLD      = 80;  // min horizontal drag to commit a grade
@@ -53,17 +54,18 @@ type SwipeLabel = {
   zone: "top" | "bottom";
 };
 
-const GRADE_COLORS = {
-  AGAIN: "#FF4757",
-  HARD:  "#FFA502",
-  GOOD:  "#2ED573",
-  EASY:  "#1E90FF",
-} as const;
-
 export function StudyScreen({ route, navigation }: Props) {
-  const { deckId, title } = route.params;
+  const { deckId, title } = route.params ?? ({} as any);
   const { typography: t, isTablet } = useResponsive();
   const { colors, isDark } = useTheme();
+  const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
+
+  const GRADE_COLORS = {
+    AGAIN: colors.gradeAgain,
+    HARD:  colors.gradeHard,
+    GOOD:  colors.gradeGood,
+    EASY:  colors.gradeEasy,
+  };
 
   const [queue, setQueue]       = useState<QueueItem[]>([]);
   const [index, setIndex]       = useState(0);
@@ -98,6 +100,13 @@ export function StudyScreen({ route, navigation }: Props) {
   // Hint tracking: persisted with SecureStore across sessions
   const hintCountRef       = useRef(0);
   const hintShownForCard   = useRef(false);
+
+  // Stable refs — fix stale closures inside PanResponder
+  const submitGradeRef      = useRef<(grade: number) => Promise<void>>(async () => {});
+  const handleUndoRef       = useRef<() => Promise<void>>(async () => {});
+  const lastGradedCardIdRef = useRef<string | null>(null);
+  const isBookmarkedRef     = useRef(false);
+  const currentRef          = useRef(current);
 
   // Keep refs in sync with state (needed inside PanResponder closures)
   useEffect(() => { showBackRef.current        = showBack;        }, [showBack]);
@@ -134,13 +143,6 @@ export function StudyScreen({ route, navigation }: Props) {
     return () => clearTimeout(t);
   }, [showBack]);
 
-  // Stable refs — fix stale closures inside PanResponder
-  const submitGradeRef      = useRef<(grade: number) => Promise<void>>(async () => {});
-  const handleUndoRef       = useRef<() => Promise<void>>(async () => {});
-  const lastGradedCardIdRef = useRef<string | null>(null);
-  const isBookmarkedRef     = useRef(false);
-  const currentRef          = useRef(current);
-
   // ── Derived animation ──
   const cardRotation = translateX.interpolate({
     inputRange: [-SCREEN_WIDTH / 2, 0, SCREEN_WIDTH / 2],
@@ -174,7 +176,7 @@ export function StudyScreen({ route, navigation }: Props) {
           translateX.setValue(0);
           translateY.setValue(g.dy);
           setSwipeLabel(Math.abs(g.dy) > 40
-            ? { text: "UNDO", color: "#9B59B6", side: "top", zone: "top" }
+            ? { text: "UNDO", color: colors.purple, side: "top", zone: "top" }
             : null
           );
           return;
@@ -184,7 +186,7 @@ export function StudyScreen({ route, navigation }: Props) {
           translateX.setValue(0);
           translateY.setValue(g.dy);
           setSwipeLabel(g.dy > 40
-            ? { text: "SAVE", color: "#F9CA24", side: "bottom", zone: "bottom" }
+            ? { text: "SAVE", color: colors.gold, side: "bottom", zone: "bottom" }
             : null
           );
           return;
@@ -239,7 +241,10 @@ export function StudyScreen({ route, navigation }: Props) {
           if (!isBookmarkedRef.current) {
             isBookmarkedRef.current = true;
             setIsBookmarked(true);
-            api.bookmarkCard(currentRef.current?.id ?? "").catch(() => {});
+            api.bookmarkCard(currentRef.current?.id ?? "").catch(() => {
+              isBookmarkedRef.current = false;
+              setIsBookmarked(false);
+            });
             // Flash "★ Saved" badge
             savedAnim.setValue(1);
             Animated.timing(savedAnim, { toValue: 0, duration: 1400, useNativeDriver: true }).start();
@@ -335,6 +340,7 @@ export function StudyScreen({ route, navigation }: Props) {
 
   // Shake-to-reveal: only active when front is showing
   useShake(() => { if (!showBack) setShowBack(true); }, !showBack);
+  usePreventScreenshots();
 
   useEffect(() => { load(); }, [deckId]);
   useEffect(() => { if (audioSource && player && showBack) { player.play(); } }, [audioSource, showBack]);
@@ -360,7 +366,7 @@ export function StudyScreen({ route, navigation }: Props) {
         try {
           const summary = await api.sessionSummary(sessionIdRef.current);
           api.checkAchievements().catch(() => {});
-          navigation.replace("SessionSummary", { summary, deckTitle: title });
+          navigation.replace("SessionSummary", { summary, deckTitle: title, deckId });
         } catch {
           await load();
         }
@@ -408,15 +414,40 @@ export function StudyScreen({ route, navigation }: Props) {
       <SafeAreaView style={[s.container, { backgroundColor: colors.bg }]}>
         <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         <View style={[s.emptyContainer, { backgroundColor: colors.bg }]}>
-          <View style={[s.doneCircle, { backgroundColor: colors.bgInput }]}>
-            <Text style={{ fontSize: t.splashLogo, fontWeight: "700", color: "#E8646A" }}>Done</Text>
-          </View>
-          <Text style={[s.doneTitle, { fontSize: t.logoText, color: colors.text }]}>All Done!</Text>
+          {/* Decorative bg */}
+          <View style={{ position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.success + "08", top: "20%", right: -60 }} />
+          <View style={{ position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.purple + "06", bottom: "15%", left: -40 }} />
+          <LinearGradient
+            colors={[colors.success + "20", colors.success + "08"]}
+            style={s.doneCircle}
+          >
+            <Text style={{ fontSize: 44, fontWeight: "700", color: colors.success }}>✓</Text>
+          </LinearGradient>
+          <Text style={[s.doneTitle, { fontSize: t.pageTitle, color: colors.text }]}>All Done!</Text>
           <Text style={[s.doneSubtitle, { fontSize: t.body, color: colors.textMuted }]}>
             You've reviewed all due cards.{"\n"}Come back later or refresh.
           </Text>
-          <TouchableOpacity style={s.refreshBtn} onPress={load}>
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Refresh Queue</Text>
+          <TouchableOpacity
+            style={[s.refreshBtn, { ...colors.cardShadowLg, overflow: "hidden" }]}
+            onPress={load}
+            accessibilityLabel="Refresh queue"
+            accessibilityRole="button"
+          >
+            <LinearGradient
+              colors={[colors.accent, colors.accentGradientEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 36, paddingVertical: 16, borderRadius: 16 }}
+            >
+              <RotateCcw size={18} color="#FFF" style={{ marginRight: 8 }} />
+              <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Refresh Queue</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={{ marginTop: 16, padding: 12 }}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.textMuted }}>← Back to Decks</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -428,244 +459,284 @@ export function StudyScreen({ route, navigation }: Props) {
     <View style={[s.container, { backgroundColor: colors.bg }]}>
       <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
 
-      <Animated.View
-        style={[
-          s.fullCard,
-          { backgroundColor: colors.bgCard },
-          { transform: [{ translateX }, { translateY }, { rotate: cardRotation }] },
-        ]}
-        {...panResponder.panHandlers}
-      >
-        {/* Grade/undo/save label overlay */}
-        {swipeLabel && (() => {
-          const isTop    = swipeLabel.side === "top";
-          const isBottom = swipeLabel.side === "bottom";
-          const isLeft   = swipeLabel.side === "left";
-          const posStyle = isTop
-            ? { alignSelf: "center" as const, top: SCREEN_HEIGHT * 0.35 }
-            : isBottom
-              ? { alignSelf: "center" as const, bottom: SCREEN_HEIGHT * 0.3 }
-              : swipeLabel.zone === "top"
-                ? { top: 110,    ...(isLeft ? { left: 24 } : { right: 24 }) }
-                : { bottom: 130, ...(isLeft ? { left: 24 } : { right: 24 }) };
-          const rotateStyle = (isTop || isBottom)
-            ? {}
-            : { transform: [{ rotate: swipeLabel.zone === "top"
-                ? (isLeft ? "-12deg" : "12deg")
-                : (isLeft ? "-20deg" : "20deg") }] };
-          return (
-            <View style={[s.swipeLabelWrapper, posStyle, { pointerEvents: "none" }]}>
-              <View style={[s.swipeLabelBadge, { borderColor: swipeLabel.color }, rotateStyle]}>
-                <Text style={[s.swipeLabelText, { color: swipeLabel.color }]}>
-                  {swipeLabel.text}
-                </Text>
-              </View>
-            </View>
-          );
-        })()}
+      {/* ── Top bar (outside the animated card) ── */}
+      <SafeAreaView style={s.topBar}>
+        <View style={s.topRow}>
+          <TouchableOpacity
+            onPress={() => navigation.goBack()}
+            accessibilityLabel="Go back"
+            accessibilityRole="button"
+            style={s.backButton}
+          >
+            <ChevronLeft size={22} color={colors.text} strokeWidth={2.5} />
+          </TouchableOpacity>
+          <Text style={[s.counterText, { fontSize: t.label, color: colors.textMuted }]}>
+            {index + 1}/{queue.length}
+          </Text>
+          <TouchableOpacity
+            style={s.idBadge}
+            onPress={() => Share.share({ message: `Memorix Card ID: ${current.id}` })}
+            accessibilityLabel="Share card ID"
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: 20, opacity: 0.6 }}>ⓘ</Text>
+          </TouchableOpacity>
+        </View>
+        {/* Multi-color progress bar */}
+        <View style={[s.progressBarContainer, { backgroundColor: colors.border }]}>
+          {index > 0 && (
+            <LinearGradient
+              colors={[colors.gradeGood, colors.gradeGood]}
+              style={[s.progressBarFill, { width: `${((index) / queue.length) * 100}%` }]}
+            />
+          )}
+          {index > 0 && (
+            <View
+              style={[s.progressBarSegment, {
+                width: `${(1 / queue.length) * 100}%`,
+                left: `${((index) / queue.length) * 100}%`,
+                backgroundColor: showBack ? colors.accent : colors.warning,
+              }]}
+            />
+          )}
+        </View>
+      </SafeAreaView>
 
-        {/* "★ Saved" flash badge */}
-        <Animated.View style={[s.savedBadge, { opacity: savedAnim }]} pointerEvents="none">
-          <Text style={s.savedBadgeText}>★ Saved</Text>
-        </Animated.View>
-
-        {/* Onboarding gesture hint overlay (first 25 cards) */}
-        {showHint && (
-          <Animated.View style={[s.hintOverlay, { opacity: hintAnim }]} pointerEvents="none">
-            <View style={s.hintRow}>
-              <View style={[s.hintChip, { borderColor: GRADE_COLORS.HARD }]}>
-                <Text style={[s.hintChipText, { color: GRADE_COLORS.HARD }]}>↖ Hard</Text>
-              </View>
-              <View style={[s.hintChip, { borderColor: "#9B59B6" }]}>
-                <Text style={[s.hintChipText, { color: "#9B59B6" }]}>↑ Undo</Text>
-              </View>
-              <View style={[s.hintChip, { borderColor: GRADE_COLORS.EASY }]}>
-                <Text style={[s.hintChipText, { color: GRADE_COLORS.EASY }]}>↗ Easy</Text>
-              </View>
-            </View>
-            <View style={{ flex: 1 }} />
-            <View style={s.hintRow}>
-              <View style={[s.hintChip, { borderColor: GRADE_COLORS.AGAIN }]}>
-                <Text style={[s.hintChipText, { color: GRADE_COLORS.AGAIN }]}>↙ Again</Text>
-              </View>
-              <View style={[s.hintChip, { borderColor: "#F9CA24" }]}>
-                <Text style={[s.hintChipText, { color: "#F9CA24" }]}>↓ Save</Text>
-              </View>
-              <View style={[s.hintChip, { borderColor: GRADE_COLORS.GOOD }]}>
-                <Text style={[s.hintChipText, { color: GRADE_COLORS.GOOD }]}>↘ Good</Text>
-              </View>
-            </View>
-          </Animated.View>
+      {/* ── Stacked card area ── */}
+      <View style={s.cardArea}>
+        {/* Back card 2 (deepest) */}
+        {index + 2 < queue.length && (
+          <View style={[s.stackedCard, s.stackedCard2, { backgroundColor: colors.bgCard, borderColor: colors.accent + "30" }]} />
+        )}
+        {/* Back card 1 */}
+        {index + 1 < queue.length && (
+          <View style={[s.stackedCard, s.stackedCard1, { backgroundColor: colors.bgCard, borderColor: colors.accent + "50" }]} />
         )}
 
-        <TouchableOpacity
-          activeOpacity={1}
-          onPress={handleTap}
-          style={s.cardTouchable}
+        {/* Main animated card */}
+        <Animated.View
+          style={[
+            s.mainCard,
+            {
+              backgroundColor: colors.bgCard,
+              borderColor: colors.accent,
+              transform: [{ translateX }, { translateY }, { rotate: cardRotation }],
+            },
+          ]}
+          {...panResponder.panHandlers}
         >
-          {/* Top: progress bar + counter */}
-          <SafeAreaView style={s.topOverlay}>
-            <View style={s.progressBarContainer}>
-              <View style={[s.progressBarFill, { width: `${progress}%` }]} />
-            </View>
-            <View style={s.topRow}>
-                <TouchableOpacity
-                  onPress={() => navigation.goBack()}
-                  style={[
-                    s.backButton,
-                    { backgroundColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.06)" },
-                  ]}
-                >
-                  <ChevronLeft size={22} color={colors.text} strokeWidth={2.5} />
-                </TouchableOpacity>
-              <Text style={[s.counterText, { fontSize: t.label, color: colors.textMuted }]}>
-                {index + 1} / {queue.length}
-              </Text>
-              <TouchableOpacity
-                style={s.idBadge}
-                onPress={() => Share.share({ message: `Memorix Card ID: ${current.id}` })}
-              >
-                <Text style={[s.idBadgeText, { fontSize: t.tiny, color: colors.textMuted }]}>
-                  {current.id.length <= 8
-                    ? current.id.toUpperCase()
-                    : current.id.slice(0, 6).toUpperCase()}
-                </Text>
-              </TouchableOpacity>
-              {isBookmarked && (
-                <Bookmark size={18} color="#F9CA24" fill="#F9CA24" />
-              )}
-            </View>
-          </SafeAreaView>
-
-          {/* Card content */}
-          <ScrollView
-            style={s.cardContent}
-            contentContainerStyle={s.cardContentInner}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* Question */}
-            <View style={s.questionSection}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                <View style={s.sectionPill}>
-                  <Text style={[s.sectionPillText, { fontSize: t.tiny }]}>
-                    {current.cardType === "cloze" ? "FILL IN" : "QUESTION"}
+          {/* Grade/undo/save label overlay */}
+          {swipeLabel && (() => {
+            const isTop    = swipeLabel.side === "top";
+            const isBottom = swipeLabel.side === "bottom";
+            const isLeft   = swipeLabel.side === "left";
+            const posStyle = isTop
+              ? { alignSelf: "center" as const, top: "35%" as any }
+              : isBottom
+                ? { alignSelf: "center" as const, bottom: "30%" as any }
+                : swipeLabel.zone === "top"
+                  ? { top: 80,    ...(isLeft ? { left: 24 } : { right: 24 }) }
+                  : { bottom: 80, ...(isLeft ? { left: 24 } : { right: 24 }) };
+            const rotateStyle = (isTop || isBottom)
+              ? {}
+              : { transform: [{ rotate: swipeLabel.zone === "top"
+                  ? (isLeft ? "-12deg" : "12deg")
+                  : (isLeft ? "-20deg" : "20deg") }] };
+            return (
+              <View style={[s.swipeLabelWrapper, posStyle, { pointerEvents: "none" }]}>
+                <View style={[s.swipeLabelBadge, { borderColor: swipeLabel.color }, rotateStyle]}>
+                  <Text style={[s.swipeLabelText, { color: swipeLabel.color }]}>
+                    {swipeLabel.text}
                   </Text>
                 </View>
-                {current.category && (
-                  <View style={[
-                    s.sectionPill,
-                    { backgroundColor: current.category === "conceptual" ? "#E8F5E9" : "#E3F2FD" },
-                  ]}>
-                    <Text style={{
-                      fontSize: t.tiny, fontWeight: "700", letterSpacing: 0.5,
-                      color: current.category === "conceptual" ? "#2E7D32" : "#1565C0",
-                    }}>
-                      {current.category === "conceptual" ? "CONCEPTUAL" : "FACTUAL"}
-                    </Text>
-                  </View>
-                )}
               </View>
+            );
+          })()}
 
-              {current.cardType === "cloze" && current.clozeText ? (
-                <Text style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
-                  {current.clozeText.split("{{blank}}").map((part, i, arr) => (
-                    <React.Fragment key={i}>
-                      {part}
-                      {i < arr.length - 1 && (
-                        showBack
-                          ? <Text style={{ color: "#2ED573", fontWeight: "900" }}>{current.back}</Text>
-                          : <Text style={{ color: colors.textMuted, fontStyle: "italic" }}>{"_______"}</Text>
-                      )}
-                    </React.Fragment>
-                  ))}
-                </Text>
-              ) : (
-                <RichText style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
-                  {current.front}
-                </RichText>
-              )}
+          {/* "★ Saved" flash badge */}
+          <Animated.View style={[s.savedBadge, { opacity: savedAnim }]} pointerEvents="none">
+            <Text style={[s.savedBadgeText, { color: colors.gold }]}>★ Saved</Text>
+          </Animated.View>
 
-              {current.imageUrl && (
-                <Image
-                  source={{ uri: `${API_BASE_URL}${current.imageUrl}` }}
-                  style={[s.cardImage, { height: isTablet ? 260 : 180 }]}
-                  resizeMode="contain"
-                />
+          {/* Onboarding gesture hint overlay (first 25 cards) */}
+          {showHint && (
+            <Animated.View style={[s.hintOverlay, { opacity: hintAnim }]} pointerEvents="none">
+              <View style={s.hintRow}>
+                <View style={[s.hintChip, { borderColor: GRADE_COLORS.HARD }]}>
+                  <Text style={[s.hintChipText, { color: GRADE_COLORS.HARD }]}>↖ Hard</Text>
+                </View>
+                <View style={[s.hintChip, { borderColor: colors.purple }]}>
+                  <Text style={[s.hintChipText, { color: colors.purple }]}>↑ Undo</Text>
+                </View>
+                <View style={[s.hintChip, { borderColor: GRADE_COLORS.EASY }]}>
+                  <Text style={[s.hintChipText, { color: GRADE_COLORS.EASY }]}>↗ Easy</Text>
+                </View>
+              </View>
+              <View style={{ flex: 1 }} />
+              <View style={s.hintRow}>
+                <View style={[s.hintChip, { borderColor: GRADE_COLORS.AGAIN }]}>
+                  <Text style={[s.hintChipText, { color: GRADE_COLORS.AGAIN }]}>↙ Again</Text>
+                </View>
+                <View style={[s.hintChip, { borderColor: colors.gold }]}>
+                  <Text style={[s.hintChipText, { color: colors.gold }]}>↓ Save</Text>
+                </View>
+                <View style={[s.hintChip, { borderColor: GRADE_COLORS.GOOD }]}>
+                  <Text style={[s.hintChipText, { color: GRADE_COLORS.GOOD }]}>↘ Good</Text>
+                </View>
+              </View>
+            </Animated.View>
+          )}
+
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={handleTap}
+            style={s.cardTouchable}
+          >
+            {/* Topic tag strip */}
+            <View style={[s.topicStrip, { backgroundColor: colors.accent + "10" }]}>
+              <Text style={[s.topicText, { fontSize: t.small, color: colors.accent }]} numberOfLines={1}>
+                {title || "Flashcard"}
+              </Text>
+              {isBookmarked && (
+                <Bookmark size={16} color={colors.gold} fill={colors.gold} />
               )}
             </View>
 
-            {/* Answer (visible after reveal) */}
-            {showBack && (
-              <View style={s.answerSection}>
-                <View style={s.answerDivider}>
-                  <View style={s.dividerLine} />
-                  <Text style={[s.dividerLabel, { fontSize: t.tiny }]}>ANSWER</Text>
-                  <View style={s.dividerLine} />
-                </View>
-
-                {current.cardType !== "cloze" && (
-                  <RichText style={[s.answerText, { fontSize: t.body + 1, color: colors.textSecondary }]}>
-                    {current.back}
+            {/* Card content */}
+            <ScrollView
+              style={s.cardContent}
+              contentContainerStyle={s.cardContentInner}
+              showsVerticalScrollIndicator={false}
+            >
+              {/* Question */}
+              <View style={s.questionSection}>
+                {current.cardType === "cloze" && current.clozeText ? (
+                  <Text style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
+                    {current.clozeText.split("{{blank}}").map((part, i, arr) => (
+                      <React.Fragment key={i}>
+                        {part}
+                        {i < arr.length - 1 && (
+                          showBack
+                            ? <Text style={{ color: colors.gradeGood, fontWeight: "900" }}>{current.back}</Text>
+                            : <Text style={{ color: colors.textMuted, fontStyle: "italic" }}>{"_______"}</Text>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </Text>
+                ) : (
+                  <RichText style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
+                    {current.front}
                   </RichText>
                 )}
 
-                {current.audioUrl && (
-                  <TouchableOpacity style={s.audioBtn} onPress={toggleAudioPlayback}>
-                    {isPlayingAudio
-                      ? <Pause size={18} color="#6C63FF" style={{ marginRight: 8 }} />
-                      : <Play  size={18} color="#6C63FF" style={{ marginRight: 8 }} />}
-                    <Text style={[s.audioBtnText, { fontSize: t.caption }]}>
-                      {isPlayingAudio ? "Pause" : "Play Audio"}
-                    </Text>
-                  </TouchableOpacity>
+                {current.imageUrl && (
+                  <Image
+                    source={{ uri: `${API_BASE_URL}${current.imageUrl}` }}
+                    style={[s.cardImage as any, { height: isTablet ? 260 : 180 }]}
+                    resizeMode="contain"
+                  />
                 )}
               </View>
-            )}
-          </ScrollView>
 
-          {/* Bottom hint strip */}
-          <SafeAreaView style={s.bottomOverlay}>
-            {!showBack ? (
-              // Before reveal
-              <View style={s.hintContainer}>
-                <Text style={[s.hintText, { fontSize: t.small, color: colors.textMuted }]}>
-                  Double tap · Shake to reveal
-                </Text>
-              </View>
-            ) : (
-              // After reveal — show 4-zone direction hint + undo
-              <View style={s.swipeHintRow}>
-                <View style={s.swipeHintBlock}>
-                  <Text style={[s.swipeHintItem, { color: GRADE_COLORS.HARD }]}>↖ Hard</Text>
-                  <Text style={[s.swipeHintItem, { color: GRADE_COLORS.AGAIN, marginTop: 3 }]}>↙ Again</Text>
-                </View>
+              {/* Answer (visible after reveal) */}
+              {showBack && (
+                <View style={s.answerSection}>
+                  <View style={s.answerDivider}>
+                    <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+                    <Text style={[s.dividerLabel, { fontSize: t.tiny, color: colors.textMuted }]}>ANSWER</Text>
+                    <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
+                  </View>
 
-                {lastGradedCardId ? (
-                  <View style={{ alignItems: "center", gap: 4 }}>
-                    <TouchableOpacity style={s.undoBtn} onPress={handleUndo} disabled={undoing}>
-                      <Text style={[s.undoBtnText, { fontSize: t.tiny }]}>
-                        {undoing ? "..." : "↑ Undo"}
+                  {current.cardType !== "cloze" && (
+                    <RichText style={[s.answerText, { fontSize: t.body + 1, color: colors.textSecondary }]}>
+                      {current.back}
+                    </RichText>
+                  )}
+
+                  {current.audioUrl && (
+                    <TouchableOpacity style={[s.audioBtn, { backgroundColor: isDark ? "rgba(139,131,255,0.15)" : "rgba(108,99,255,0.1)", borderColor: isDark ? "rgba(139,131,255,0.3)" : "rgba(108,99,255,0.3)" }]} onPress={toggleAudioPlayback} accessibilityLabel={isPlayingAudio ? "Pause audio" : "Play audio"} accessibilityRole="button">
+                      {isPlayingAudio
+                        ? <Pause size={18} color={colors.purple} style={{ marginRight: 8 }} />
+                        : <Play  size={18} color={colors.purple} style={{ marginRight: 8 }} />}
+                      <Text style={[s.audioBtnText, { fontSize: t.caption, color: colors.purple }]}>
+                        {isPlayingAudio ? "Pause" : "Play Audio"}
                       </Text>
                     </TouchableOpacity>
-                    <Text style={[s.undoBtnText, { fontSize: t.tiny, color: "#F9CA24", opacity: 0.8 }]}>
-                      ↓ Save
-                    </Text>
-                  </View>
-                ) : (
-                  <Text style={[s.undoBtnText, { fontSize: t.tiny, color: "#F9CA24", opacity: 0.6 }]}>
-                    ↓ Save
-                  </Text>
-                )}
-
-                <View style={[s.swipeHintBlock, { alignItems: "flex-end" }]}>
-                  <Text style={[s.swipeHintItem, { color: GRADE_COLORS.EASY }]}>Easy ↗</Text>
-                  <Text style={[s.swipeHintItem, { color: GRADE_COLORS.GOOD, marginTop: 3 }]}>Good ↘</Text>
+                  )}
                 </View>
+              )}
+            </ScrollView>
+          </TouchableOpacity>
+        </Animated.View>
+      </View>
+
+      {/* ── Bottom action area (outside animated card) ── */}
+      <SafeAreaView style={s.bottomBar}>
+        {!showBack ? (
+          <TouchableOpacity
+            style={[s.tapToRevealBtn, { borderColor: colors.accent }]}
+            onPress={() => setShowBack(true)}
+            accessibilityLabel="Tap to see answer"
+            accessibilityRole="button"
+          >
+            <Text style={{ fontSize: t.label, fontWeight: "600", color: colors.accent }}>Tap to see answer</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={s.actionButtonRow}>
+            <TouchableOpacity
+              style={s.actionBtnWrap}
+              onPress={() => submitGrade(1)}
+              disabled={grading}
+              accessibilityLabel="Don't know"
+              accessibilityRole="button"
+            >
+              <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeAgain + "15" }]}>
+                <Text style={{ fontSize: 22 }}>😟</Text>
               </View>
-            )}
-          </SafeAreaView>
-        </TouchableOpacity>
-      </Animated.View>
+              <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeAgain }]}>Don't know</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.actionBtnWrap}
+              onPress={() => submitGrade(3)}
+              disabled={grading}
+              accessibilityLabel="Hard"
+              accessibilityRole="button"
+            >
+              <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeHard + "15" }]}>
+                <Text style={{ fontSize: 22 }}>⏸</Text>
+              </View>
+              <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeHard }]}>Hard</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.actionBtnWrap}
+              onPress={() => submitGrade(4)}
+              disabled={grading}
+              accessibilityLabel="Know"
+              accessibilityRole="button"
+            >
+              <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeGood + "15" }]}>
+                <Text style={{ fontSize: 22 }}>😊</Text>
+              </View>
+              <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeGood }]}>Know</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={s.actionBtnWrap}
+              onPress={() => submitGrade(5)}
+              disabled={grading}
+              accessibilityLabel="Easy"
+              accessibilityRole="button"
+            >
+              <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeEasy + "15" }]}>
+                <Text style={{ fontSize: 22 }}>🤩</Text>
+              </View>
+              <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeEasy }]}>Easy</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+      </SafeAreaView>
     </View>
   );
 }
@@ -680,30 +751,32 @@ const s = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    overflow: "hidden",
   },
   doneCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
+    width: 100,
+    height: 100,
+    borderRadius: 50,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: 8,
   },
   doneTitle: {
-    fontWeight: "700",
-    marginTop: 20,
-    marginBottom: 8,
+    fontWeight: "800",
+    marginTop: 16,
+    marginBottom: 10,
+    letterSpacing: -0.5,
   },
   doneSubtitle: {
     textAlign: "center",
     paddingHorizontal: 40,
-    lineHeight: 22,
+    lineHeight: 24,
   },
   refreshBtn: {
-    marginTop: 24,
-    backgroundColor: "#E8646A",
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    borderRadius: 12,
+    marginTop: 28,
+    paddingHorizontal: 36,
+    paddingVertical: 16,
+    borderRadius: 16,
   },
 
   // ── Full-screen card ──
@@ -714,42 +787,30 @@ const s = StyleSheet.create({
     flex: 1,
   },
 
-  // ── Swipe label overlay ──
-  swipeLabelWrapper: {
-    position: "absolute",
-    zIndex: 20,
-  },  swipeLabelBadge: {
-    borderWidth: 2,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  swipeLabelText: {
-    fontSize: 20,
-    fontWeight: "700",
-    letterSpacing: 1,
-  },
-
-  // ── Top overlay ──
-  topOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
+  // ── Top bar ──
+  topBar: {
     zIndex: 10,
     paddingTop: 4,
   },
   progressBarContainer: {
-    height: 3,
-    backgroundColor: "rgba(0,0,0,0.08)",
-    marginHorizontal: 16,
-    borderRadius: 2,
+    height: 5,
+    marginHorizontal: 20,
+    borderRadius: 3,
     marginTop: 4,
+    overflow: "hidden",
   },
   progressBarFill: {
-    height: "100%",
-    backgroundColor: "#E8646A",
-    borderRadius: 2,
+    position: "absolute",
+    left: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 3,
+  },
+  progressBarSegment: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    borderRadius: 3,
   },
   topRow: {
     flexDirection: "row",
@@ -759,29 +820,71 @@ const s = StyleSheet.create({
     paddingVertical: 10,
   },
   backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
   },
-  backArrow: {
-    fontWeight: "600",
-    marginTop: -2,
-  },
   counterText: {
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+
+  // ── Stacked card area ──
+  cardArea: {
+    flex: 1,
+    marginHorizontal: 16,
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  stackedCard: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: 24,
+    borderWidth: 2,
+  },
+  stackedCard2: {
+    transform: [{ scale: 0.92 }, { translateY: -14 }],
+    opacity: 0.3,
+  },
+  stackedCard1: {
+    transform: [{ scale: 0.96 }, { translateY: -7 }],
+    opacity: 0.5,
+  },
+  mainCard: {
+    flex: 1,
+    borderRadius: 24,
+    borderWidth: 2.5,
+    overflow: "hidden",
+  },
+
+  // ── Topic strip ──
+  topicStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+  },
+  topicText: {
     fontWeight: "700",
+    letterSpacing: 0.5,
+    flex: 1,
   },
 
   // ── Card content ──
   cardContent: {
     flex: 1,
-    marginTop: 100,
-    marginBottom: 120,
   },
   cardContentInner: {
     paddingHorizontal: 28,
-    paddingTop: 20,
+    paddingTop: 24,
     paddingBottom: 40,
     justifyContent: "center",
     flexGrow: 1,
@@ -789,137 +892,121 @@ const s = StyleSheet.create({
   questionSection: {
     alignItems: "center",
   },
-  sectionPill: {
-    backgroundColor: "rgba(0,0,0,0.05)",
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginBottom: 16,
-  },
-  sectionPillText: {
-    fontWeight: "600",
-    color: "#8E8E93",
-    letterSpacing: 1,
-  },
   questionText: {
-    fontWeight: "600",
+    fontWeight: "700",
     textAlign: "center",
-    lineHeight: 32,
+    lineHeight: 34,
+    letterSpacing: -0.3,
   },
   cardImage: {
     width: "100%",
-    marginTop: 20,
-    borderRadius: 16,
+    marginTop: 24,
+    borderRadius: 20,
   },
 
   // ── Answer section ──
   answerSection: {
-    marginTop: 28,
+    marginTop: 32,
     alignItems: "center",
     width: "100%",
   },
   answerDivider: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: 24,
     width: "100%",
   },
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "rgba(0,0,0,0.1)",
   },
   dividerLabel: {
-    fontWeight: "500",
-    color: "rgba(0,0,0,0.25)",
-    marginHorizontal: 14,
-    letterSpacing: 1,
+    fontWeight: "700",
+    marginHorizontal: 16,
+    letterSpacing: 2,
   },
   answerText: {
     textAlign: "center",
-    lineHeight: 26,
+    lineHeight: 28,
   },
   audioBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 20,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    backgroundColor: "rgba(108,99,255,0.1)",
-    borderRadius: 24,
+    marginTop: 24,
+    paddingVertical: 12,
+    paddingHorizontal: 24,
+    borderRadius: 28,
     borderWidth: 1,
-    borderColor: "rgba(108,99,255,0.3)",
   },
   audioBtnText: {
-    fontWeight: "600",
-    color: "#6C63FF",
+    fontWeight: "700",
   },
 
-  // ── Bottom overlay ──
-  bottomOverlay: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    zIndex: 10,
-  },
-
-  // Before reveal — "double tap to reveal" hint
-  hintContainer: {
-    alignItems: "center",
-    paddingBottom: 40,
-  },
-  hintText: {
-    fontWeight: "600",
-  },
-
-  // After reveal — swipe direction hints
-  swipeHintRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingBottom: 36,
+  // ── Bottom bar (outside card) ──
+  bottomBar: {
+    paddingHorizontal: 20,
     paddingTop: 8,
+    paddingBottom: 12,
   },
-  swipeHintBlock: {
-    flex: 1,
+  tapToRevealBtn: {
+    borderWidth: 2,
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  swipeHintItem: {
-    fontSize: 12,
+  actionButtonRow: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  actionBtnWrap: {
+    alignItems: "center",
+    gap: 6,
+  },
+  actionBtnCircle: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionBtnLabel: {
     fontWeight: "700",
     letterSpacing: 0.3,
-    opacity: 0.8,
   },
 
-  // Undo
-  undoBtn: {
+  // ── Swipe label overlay ──
+  swipeLabelWrapper: {
+    position: "absolute",
+    zIndex: 20,
+  },
+  swipeLabelBadge: {
+    borderWidth: 2.5,
+    borderRadius: 12,
+    paddingHorizontal: 18,
     paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    backgroundColor: "rgba(0,0,0,0.06)",
-    alignSelf: "center",
+    backgroundColor: "rgba(0,0,0,0.05)",
   },
-  undoBtnText: {
-    color: "rgba(0,0,0,0.45)",
-    fontWeight: "700",
-  },
-  undoPlaceholder: {
-    width: 64,
+  swipeLabelText: {
+    fontSize: 22,
+    fontWeight: "800",
+    letterSpacing: 1.5,
   },
 
-  // ── Card ID badge (top-right) ──
+  // ── Card ID badge ──
   idBadge: {
     height: 36,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     justifyContent: "center",
     alignItems: "center",
   },
   idBadgeText: {
     fontWeight: "700",
-    letterSpacing: 0.8,
-    opacity: 0.5,
+    letterSpacing: 1,
+    opacity: 0.4,
   },
 
   // ── "★ Saved" flash badge ──
@@ -927,27 +1014,26 @@ const s = StyleSheet.create({
     position: "absolute",
     alignSelf: "center",
     top: "40%",
-    backgroundColor: "rgba(0,0,0,0.55)",
-    borderRadius: 24,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
+    backgroundColor: "rgba(0,0,0,0.65)",
+    borderRadius: 28,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
     zIndex: 25,
   },
   savedBadgeText: {
-    color: "#F9CA24",
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: "900",
-    letterSpacing: 1,
+    letterSpacing: 1.5,
   },
 
   // ── Onboarding gesture hint overlay ──
   hintOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.12)",
+    backgroundColor: "rgba(0,0,0,0.45)",
     zIndex: 30,
     flexDirection: "column",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
+    paddingHorizontal: 24,
     paddingVertical: 100,
   },
   hintRow: {
@@ -956,15 +1042,15 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   hintChip: {
-    borderWidth: 1.5,
-    borderRadius: 16,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    borderWidth: 2,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    backgroundColor: "rgba(0,0,0,0.7)",
   },
   hintChipText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "800",
-    letterSpacing: 0.3,
+    letterSpacing: 0.5,
   },
 });

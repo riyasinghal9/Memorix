@@ -6,20 +6,22 @@ import * as ScreenCapture from "expo-screen-capture";
  * Uses expo-screen-capture which works on both iOS and Android.
  */
 export function usePreventScreenshots() {
-  // TEMPORARILY DISABLED for video recording/testing
-  // useEffect(() => {
-  //   let active = false;
-  //
-  //   ScreenCapture.preventScreenCaptureAsync()
-  //     .then(() => { active = true; })
-  //     .catch(() => {
-  //       // Silently ignore — e.g. simulator doesn't support this
-  //     });
-  //
-  //   return () => {
-  //     if (active) {
-  //       ScreenCapture.allowScreenCaptureAsync().catch(() => {});
-  //     }
-  //   };
-  // }, []);
+  // Temporarily disabled for screen recording
+  /*
+  useEffect(() => {
+    let active = false;
+
+    ScreenCapture.preventScreenCaptureAsync()
+      .then(() => { active = true; })
+      .catch(() => {
+        // Silently ignore — e.g. simulator doesn't support this
+      });
+
+    return () => {
+      if (active) {
+        ScreenCapture.allowScreenCaptureAsync().catch(() => {});
+      }
+    };
+  }, []);
+  */
 }

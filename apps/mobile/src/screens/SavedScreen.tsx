@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useCallback } from "react";
 import {
-  ActivityIndicator, Alert, SafeAreaView, ScrollView,
-  StyleSheet, Text, TouchableOpacity, View,
+  ActivityIndicator, Alert, ScrollView,
+  StyleSheet, Text, TouchableOpacity, View, RefreshControl,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useNavigation } from "@react-navigation/native";
 import { Bookmark } from "lucide-react-native";
 import { useTheme } from "../hooks/useTheme";
 import { useResponsive } from "../hooks/useResponsive";
@@ -27,6 +29,7 @@ export function SavedScreen() {
   const [items, setItems]     = useState<BookmarkItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -40,6 +43,9 @@ export function SavedScreen() {
   }, []);
 
   useEffect(() => { load(); }, []);
+
+  const navigation = useNavigation();
+  useEffect(() => { const u = navigation.addListener("focus", load); return u; }, [navigation, load]);
 
   async function handleRemove(cardId: string) {
     setRemoving(cardId);
@@ -62,15 +68,16 @@ export function SavedScreen() {
         contentContainerStyle={{
           paddingHorizontal: hPad,
           paddingTop: 20,
-          paddingBottom: 32,
+          paddingBottom: 120,
           alignSelf: "center",
           width: "100%",
           maxWidth: maxW,
         }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.accent} />}
       >
         {/* Header */}
         <View style={s.headerRow}>
-          <Bookmark size={22} color="#F9CA24" fill="#F9CA24" />
+          <Bookmark size={22} color={colors.gold} fill={colors.gold} />
           <Text style={[s.headerTitle, { fontSize: t.pageTitle, color: colors.text }]}>
             Saved Cards
           </Text>
@@ -88,22 +95,21 @@ export function SavedScreen() {
           <ActivityIndicator style={{ marginTop: 60 }} color={colors.accent} />
         ) : items.length === 0 ? (
           <View style={s.emptyState}>
-            <Bookmark size={48} color={colors.textMuted} strokeWidth={1.5} />
-            <Text style={[s.emptyTitle, { fontSize: t.sectionTitle, color: colors.text }]}>
-              No saved cards yet
+            <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 6 }}>
+              Nothing saved yet
             </Text>
-            <Text style={[s.emptySubtitle, { fontSize: t.body, color: colors.textMuted }]}>
-              Swipe down on any card while{"\n"}studying to save it here.
+            <Text style={{ fontSize: t.body, color: colors.textMuted, lineHeight: 22 }}>
+              Swipe down on a card while studying to bookmark it for later review.
             </Text>
           </View>
         ) : (
           items.map((item) => (
             <View
               key={item.id}
-              style={[s.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+              style={[s.card, { backgroundColor: colors.bgCard, ...colors.cardShadow, borderLeftWidth: 3, borderLeftColor: colors.gold }]}
             >
               {/* Deck label */}
-              <Text style={[s.deckLabel, { fontSize: t.tiny, color: "#F9CA24" }]}>
+              <Text style={[s.deckLabel, { fontSize: t.tiny, color: colors.gold }]}>
                 {item.deckTitle.toUpperCase()}
               </Text>
 
@@ -131,6 +137,8 @@ export function SavedScreen() {
                 style={[s.removeBtn, { backgroundColor: colors.bgInput }]}
                 onPress={() => handleRemove(item.cardId)}
                 disabled={removing === item.cardId}
+                accessibilityLabel="Remove bookmark"
+                accessibilityRole="button"
               >
                 <Text style={[s.removeBtnText, { fontSize: t.tiny, color: colors.textSecondary }]}>
                   {removing === item.cardId ? "..." : "✕ Remove"}
@@ -167,24 +175,13 @@ const s = StyleSheet.create({
     fontWeight: "700",
   },
   emptyState: {
-    alignItems: "center",
-    marginTop: 80,
-    gap: 12,
-  },
-  emptyTitle: {
-    fontWeight: "700",
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    textAlign: "center",
-    lineHeight: 22,
-    opacity: 0.7,
+    paddingTop: 48,
+    paddingHorizontal: 8,
   },
   card: {
-    borderRadius: 16,
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 12,
+    borderRadius: 20,
+    padding: 18,
+    marginBottom: 14,
   },
   deckLabel: {
     fontWeight: "800",

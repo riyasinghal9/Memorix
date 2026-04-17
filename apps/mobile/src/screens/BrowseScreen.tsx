@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, SafeAreaView, ScrollView, StyleSheet, Text, View, TouchableOpacity, Alert, TextInput } from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, TouchableOpacity, Alert, TextInput, RefreshControl } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -10,12 +11,12 @@ import Svg, { Circle } from "react-native-svg";
 import { Menu } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
+import { COURSES_WITH_ALL } from "../constants";
 
 type Props = CompositeScreenProps<BottomTabScreenProps<TabParamList, "Browse">, NativeStackScreenProps<RootStackParamList>>;
 type Deck = { id: string; title: string; description?: string | null; tierRequired: "FREE" | "STARTER" | "PRO"; isPublicCatalog: boolean; cardCount?: number };
 
-const courses = ["All Courses", "INICET", "NEET PG", "FMGE", "INI CET", "NEXT"];
-const TIER_COLORS: Record<string, string> = { FREE: "#00B894", STARTER: "#6C63FF", PRO: "#FF6B6B" };
+const courses = COURSES_WITH_ALL;
 
 function StreakCircle({ current, total, size, fontSize }: { current: number; total: number; size: number; fontSize: number }) {
   const { colors } = useTheme();
@@ -47,15 +48,17 @@ export function BrowseScreen({ navigation }: Props) {
   const [showCourseDropdown, setShowCourseDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [streakData, setStreakData] = useState({ currentStreak: 0, totalDays: 7 });
   const [addingDeck, setAddingDeck] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   async function loadStreakData() {
     try { const d = await api.getStreak(); setStreakData({ currentStreak: d.currentStreak || 0, totalDays: d.totalDays || 7 }); } catch { /* defaults */ }
   }
 
   async function loadDecks() {
-    try { setLoading(true); setDecks(await api.catalogDecks()); } catch { setDecks([]); } finally { setLoading(false); }
+    try { setLoading(true); setLoadError(false); setDecks(await api.catalogDecks()); } catch { setDecks([]); setLoadError(true); } finally { setLoading(false); }
   }
 
   useEffect(() => { loadStreakData(); loadDecks(); }, []);
@@ -68,14 +71,16 @@ export function BrowseScreen({ navigation }: Props) {
   const cols = gridColumns(1, 2, 2);
 
   function renderDeckCard(deck: Deck) {
-    const tierColor = TIER_COLORS[deck.tierRequired] || "#888";
+    const tierColor = { FREE: colors.success, STARTER: colors.purple, PRO: colors.accent }[deck.tierRequired] || colors.textMuted;
     const count = deck.cardCount ?? 0;
     return (
       <TouchableOpacity
         key={deck.id}
         activeOpacity={0.88}
-        style={[styles.deckCard, { backgroundColor: colors.bgCard }]}
+        style={[styles.deckCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
         onPress={() => navigation.navigate("DeckDetail", { deckId: deck.id, title: deck.title })}
+        accessibilityLabel={`${deck.title}, ${count} cards`}
+        accessibilityRole="button"
       >
         <View style={[styles.deckAccent, { backgroundColor: tierColor }]} />
         <View style={{ padding: 16, flex: 1 }}>
@@ -96,10 +101,11 @@ export function BrowseScreen({ navigation }: Props) {
           </View>
           <TouchableOpacity
             activeOpacity={0.8}
-            style={[styles.addToDeckBtn, addingDeck === deck.id && { opacity: 0.6 }]}
+            style={[styles.addToDeckBtn, { backgroundColor: colors.accent }, addingDeck === deck.id && { opacity: 0.6 }]}
             disabled={addingDeck === deck.id}
-            onPress={async (e) => {
-              e.stopPropagation?.();
+            accessibilityLabel={`Add ${deck.title} to my decks`}
+            accessibilityRole="button"
+            onPress={async () => {
               setAddingDeck(deck.id);
               try {
                 await api.cloneDeck(deck.id);
@@ -109,7 +115,7 @@ export function BrowseScreen({ navigation }: Props) {
               } finally { setAddingDeck(null); }
             }}
           >
-            <Text style={{ fontSize: t.small, fontWeight: "700", color: "#FFF" }}>{addingDeck === deck.id ? "Adding..." : "+ Add to My Decks"}</Text>
+            <Text style={{ fontSize: t.small, fontWeight: "700", color: colors.textInverse }}>{addingDeck === deck.id ? "Adding..." : "+ Add to My Decks"}</Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -131,9 +137,9 @@ export function BrowseScreen({ navigation }: Props) {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
       {/* Header */}
-      <View style={[styles.header, { paddingHorizontal: hPad, backgroundColor: colors.bgCard, borderBottomColor: colors.border }]}>
+      <View style={[styles.header, { paddingHorizontal: hPad, backgroundColor: colors.bg }]}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity onPress={() => setShowMenu(true)} style={{ marginRight: 12 }}>
+          <TouchableOpacity onPress={() => setShowMenu(true)} style={{ marginRight: 12 }} accessibilityLabel="Open menu" accessibilityRole="button">
             <Menu size={22} color={colors.text} />
           </TouchableOpacity>
           <Text style={{ fontSize: t.logoText, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 }}>Memorix</Text>
@@ -146,21 +152,24 @@ export function BrowseScreen({ navigation }: Props) {
         {courses.map((c) => (
           <TouchableOpacity
             key={c}
-            style={[styles.coursePill, { backgroundColor: colors.bgInput }, selectedCourse === c && styles.coursePillActive]}
+            style={[styles.coursePill, { backgroundColor: colors.bgInput }, selectedCourse === c && { backgroundColor: colors.accent }]}
             onPress={() => setSelectedCourse(c)}
+            accessibilityLabel={`Filter by ${c}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: selectedCourse === c }}
           >
-            <Text style={{ fontSize: t.small, fontWeight: selectedCourse === c ? "700" : "500", color: selectedCourse === c ? "#FFF" : colors.textSecondary }}>{c}</Text>
+            <Text style={{ fontSize: t.small, fontWeight: selectedCourse === c ? "700" : "500", color: selectedCourse === c ? colors.textInverse : colors.textSecondary }}>{c}</Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
       {/* Search */}
       <View style={{ paddingHorizontal: hPad, marginBottom: 8 }}>
-        <View style={[styles.searchBar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+        <View style={[styles.searchBar, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
           <Text style={{ fontSize: t.label, marginRight: 8, color: colors.textMuted }}>Search</Text>
-          <TextInput style={{ flex: 1, fontSize: t.label, color: colors.text, paddingVertical: 0 }} placeholder="Search decks..." placeholderTextColor={colors.textMuted} value={searchQuery} onChangeText={setSearchQuery} />
+          <TextInput style={{ flex: 1, fontSize: t.label, color: colors.text, paddingVertical: 0 }} placeholder="Search decks..." placeholderTextColor={colors.textMuted} value={searchQuery} onChangeText={setSearchQuery} accessibilityLabel="Search decks" />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")}><Text style={{ fontSize: t.label, color: colors.textMuted, fontWeight: "700" }}>X</Text></TouchableOpacity>
+            <TouchableOpacity onPress={() => setSearchQuery("")} accessibilityLabel="Clear search" accessibilityRole="button"><Text style={{ fontSize: t.label, color: colors.textMuted, fontWeight: "700" }}>X</Text></TouchableOpacity>
           )}
         </View>
       </View>
@@ -171,13 +180,20 @@ export function BrowseScreen({ navigation }: Props) {
       </View>
 
       {/* List */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 8, paddingBottom: 32 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 8, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadDecks(); setRefreshing(false); }} tintColor={colors.accent} />}>
         {loading ? (
           <View style={styles.emptyContainer}><ActivityIndicator size="large" color={colors.accent} /><Text style={{ fontSize: t.body, color: colors.textMuted, marginTop: 16 }}>Loading catalog...</Text></View>
-        ) : filtered.length === 0 ? (
+        ) : loadError ? (
           <View style={styles.emptyContainer}>
-            <Text style={{ fontSize: t.heroTitle, marginBottom: 12, fontWeight: "700", color: colors.textMuted }}>--</Text>
-            <Text style={{ fontSize: t.body, color: colors.textMuted }}>No decks found</Text>
+            <Text style={{ fontSize: t.heading, fontWeight: "700", color: colors.textMuted, marginBottom: 8 }}>Couldn't load decks</Text>
+            <TouchableOpacity onPress={loadDecks} style={{ paddingVertical: 10, paddingHorizontal: 24, borderRadius: 10, backgroundColor: colors.accent }} accessibilityLabel="Retry loading decks" accessibilityRole="button">
+              <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Retry</Text>
+            </TouchableOpacity>
+          </View>
+        ) : filtered.length === 0 ? (
+          <View style={{ paddingVertical: 40, alignItems: "center" }}>
+            <Text style={{ fontSize: t.heading, fontWeight: "700", color: colors.text, marginBottom: 6 }}>No matches</Text>
+            <Text style={{ fontSize: t.body, color: colors.textMuted }}>Try adjusting your search or filter</Text>
           </View>
         ) : renderDeckList()}
       </ScrollView>
@@ -188,16 +204,15 @@ export function BrowseScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F8F9FC" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14, backgroundColor: "#FFF", borderBottomWidth: 1, borderBottomColor: "#ECECF0" },
+  container: { flex: 1 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14 },
   headerLeft: { flexDirection: "row", alignItems: "center" },
-  coursePill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: "#F2F2F5" },
-  coursePillActive: { backgroundColor: "#FF6B6B" },
-  searchBar: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFF", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: "#ECECF0" },
+  coursePill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20 },
+  searchBar: { flexDirection: "row", alignItems: "center", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
   emptyContainer: { alignItems: "center", justifyContent: "center", paddingVertical: 60 },
-  deckCard: { backgroundColor: "#FFF", borderRadius: 16, marginBottom: 14, overflow: "hidden", flexDirection: "row", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 3 },
+  deckCard: { borderRadius: 20, marginBottom: 14, overflow: "hidden", flexDirection: "row" },
   deckAccent: { width: 5 },
   tierBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
-  cardCountBadge: { backgroundColor: "#F2F2F5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  addToDeckBtn: { backgroundColor: "#FF6B6B", borderRadius: 10, paddingVertical: 10, alignItems: "center" },
+  cardCountBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
+  addToDeckBtn: { borderRadius: 10, paddingVertical: 10, alignItems: "center" },
 });
