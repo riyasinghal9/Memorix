@@ -1,10 +1,9 @@
 import * as SecureStore from "expo-secure-store";
+import Constants from "expo-constants";
 
 const TOKEN_KEY = "auth_token";
 const REFRESH_TOKEN_KEY = "refresh_token";
-// Use your computer's local IP address instead of localhost for mobile devices
-// Find your IP with: ifconfig | grep "inet " | grep -v 127.0.0.1
-export const API_BASE_URL = "http://10.0.0.9:4000";
+export const API_BASE_URL = Constants.expoConfig?.extra?.APP_BASE_URL ?? "http://localhost:4000";
 
 export async function setToken(token: string) {
   await SecureStore.setItemAsync(TOKEN_KEY, token);

@@ -2,6 +2,9 @@
   "name": "flashcards-startup",
   "private": true,
   "packageManager": "npm@10.9.0",
+  "engines": {
+    "node": ">=24"
+  },
   "workspaces": [
     "apps/*",
     "packages/*"

@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
     "start:cluster": "NODE_ENV=production pm2 start ecosystem.config.cjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "prisma generate",
@@ -20,20 +21,20 @@
     "@fastify/multipart": "8.3.1",
     "@fastify/rate-limit": "^9.1.0",
     "@fastify/static": "7.0.4",
-    "@libsql/client": "^0.17.0",
-    "@prisma/adapter-better-sqlite3": "^7.2.0",
-    "@prisma/adapter-libsql": "^7.2.0",
+    "@prisma/adapter-pg": "^7.7.0",
     "@prisma/client": "^7.2.0",
     "@sentry/node": "^10.43.0",
     "bcryptjs": "2.4.3",
-    "better-sqlite3": "^12.6.2",
     "dotenv": "16.4.5",
     "fastify": "4.28.1",
-    "fsevents": "^2.3.3",
     "node-cron": "^4.2.1",
+    "pg": "^8.20.0",
     "resend": "^6.9.3",
     "twilio": "^5.12.2",
     "zod": "3.23.8"
+  },
+  "optionalDependencies": {
+    "fsevents": "^2.3.3"
   },
   "devDependencies": {
     "@types/bcryptjs": "2.4.6",
