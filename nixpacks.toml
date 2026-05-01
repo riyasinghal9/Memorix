@@ -1,0 +1,11 @@
+[phases.setup]
+nixPkgs = ["nodejs_22"]
+
+[phases.install]
+cmds = ["npm install --legacy-peer-deps"]
+
+[phases.build]
+cmds = ["cd apps/backend && npx prisma generate"]
+
+[start]
+cmd = "cd apps/backend && node_modules/.bin/tsx src/index.ts"
