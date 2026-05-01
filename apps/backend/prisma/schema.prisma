@@ -7,78 +7,60 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  displayName  String?
-  tier         String   @default("FREE") // FREE, STARTER, PRO
-  role         String   @default("STUDENT") // ADMIN, CONTENT_LEAD, CREATOR, STUDENT
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  // New fields for personalization and gamification
-  preferredLearningTime String? // e.g., "morning", "afternoon", "evening"
-  preferredReviewMode   String? // e.g., "active recall", "multiple choice"
-  theme                 String   @default("light") // e.g., "light", "dark"
-  streak                Int      @default(0) // Current streak of consecutive days studied
-
-  // Email verification & communication preferences
-  emailVerified         Boolean  @default(false)
-  emailUnsubscribed     Boolean  @default(false)
-  unsubscribeToken      String?  @unique
-
-  // 2FA via SMS OTP
-  phoneNumber           String?  @unique  // if set, 2FA is required on login
-
-  decks               Deck[]           @relation("UserDecks")
-  progresses          CardProgress[]
-  achievements        Achievement[]
-  comments            Comment[]
-  reviewEvents        ReviewEvent[]
-  bookmarks           Bookmark[]
-  refreshTokens       RefreshToken[]
-  passwordResetTokens PasswordResetToken[]
+  id                      String                   @id @default(cuid())
+  email                   String                   @unique
+  passwordHash            String
+  displayName             String?
+  tier                    String                   @default("FREE")
+  role                    String                   @default("STUDENT")
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  preferredLearningTime   String?
+  preferredReviewMode     String?
+  theme                   String                   @default("light")
+  streak                  Int                      @default(0)
+  emailVerified           Boolean                  @default(false)
+  emailUnsubscribed       Boolean                  @default(false)
+  unsubscribeToken        String?                  @unique
+  phoneNumber             String?                  @unique
+  achievements            Achievement[]
+  bookmarks               Bookmark[]
+  progresses              CardProgress[]
+  comments                Comment[]
+  decks                   Deck[]                   @relation("UserDecks")
   emailVerificationTokens EmailVerificationToken[]
-  otpTokens           OtpToken[]
+  otpTokens               OtpToken[]
+  passwordResetTokens     PasswordResetToken[]
+  refreshTokens           RefreshToken[]
+  reviewEvents            ReviewEvent[]
 }
 
 model Deck {
-  id              String   @id @default(cuid()) // Internal server ID for database operations
-  publicId        String   @unique @default(cuid()) // Public ID shown to users, stable across edits
-  title           String
-  description     String?
-  tierRequired    String   @default("FREE") // FREE, STARTER, PRO
-  isPublicCatalog Boolean  @default(false)
-  ownerUserId     String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  // New fields for analytics and social features
-  averageRecallProbability Float? // Average recall probability for the deck
-  totalReviews             Int     @default(0) // Total number of reviews for the deck
-
-  // Taxonomy (predefined hierarchy)
-  subjectId       String?
-  topicId         String?
-  subtopicId      String?
-
-  // Content governance fields
-  status          String    @default("DRAFT")  // DRAFT, SUBMITTED, UNDER_REVIEW, REJECTED, APPROVED, PUBLISHED
-  assignedTo      String?   // userId of assigned creator
-  targetCardCount Int?
-  deadline        DateTime?
-  submittedAt     DateTime?
-  reviewedAt      DateTime?
-  reviewedBy      String?
-  rejectionReason String?
+  id                       String           @id @default(cuid())
+  publicId                 String           @unique @default(cuid())
+  title                    String
+  description              String?
+  tierRequired             String           @default("FREE")
+  isPublicCatalog          Boolean          @default(false)
+  ownerUserId              String?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  averageRecallProbability Float?
+  totalReviews             Int              @default(0)
+  status                   String           @default("DRAFT")
+  assignedTo               String?
+  targetCardCount          Int?
+  deadline                 DateTime?
+  submittedAt              DateTime?
+  reviewedAt               DateTime?
+  reviewedBy               String?
+  rejectionReason          String?
+  cards                    Card[]
   comments                 Comment[]
-  sharedWith               DeckSharedWith[] // Updated to use a relation model
-
-  owner           User?    @relation("UserDecks", fields: [ownerUserId], references: [id])
-  cards           Card[]
-  reviewEvents    ReviewEvent[]
-
-  tags            Tag[] // Added opposite relation field
+  owner                    User?            @relation("UserDecks", fields: [ownerUserId], references: [id])
+  sharedWith               DeckSharedWith[]
+  reviewEvents             ReviewEvent[]
+  tags                     Tag[]            @relation("DeckToTag")
 
   @@index([ownerUserId])
   @@index([tierRequired])
@@ -87,72 +69,58 @@ model Deck {
 }
 
 model Card {
-  id        String   @id @default(cuid()) // Internal server ID for database operations
-  publicId  String   @unique @default(cuid()) // Public ID shown to users, stable across edits
-  deckId    String
-  front     String
-  back      String
-  imageUrl  String?
-  audioUrl  String?
-  cardType  String   @default("basic") // "basic" or "cloze"
-  category  String   @default("factual") // "factual" or "conceptual"
-  clozeText String?  // Full text with {{blank}} markers for cloze cards
-  personalNote String? // User's personal annotation/mnemonic
-  explanation   String? // Optional structured explanation
-  difficulty    Int     @default(0) // 0=unset, 1=Easy, 2=Medium, 3=Hard, 4=Very Hard
-  // Taxonomy (predefined hierarchy)
-  subjectId     String?
-  topicId       String?
-  subtopicId    String?
-  // Content governance fields
-  cardStatus    String  @default("DRAFT") // DRAFT, APPROVED, REJECTED
-  rejectionTag  String? // AMBIGUOUS_FRAMING, MULTI_CONCEPT, INCOMPLETE_ANSWER, SOP_VIOLATION, TAG_MISMATCH, CLINICAL_INACCURACY
+  id            String         @id @default(cuid())
+  publicId      String         @unique @default(cuid())
+  deckId        String
+  front         String
+  back          String
+  imageUrl      String?
+  audioUrl      String?
+  cardType      String         @default("basic")
+  category      String         @default("factual")
+  clozeText     String?
+  personalNote  String?
+  cardStatus    String         @default("DRAFT")
+  rejectionTag  String?
   rejectionNote String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  progress     CardProgress[]
-  mediaUrls    CardMedia[]
-  reviewEvents ReviewEvent[]
-  bookmarks    Bookmark[]
-  versions     CardVersion[]
-
-  deck      Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
-  tags      Tag[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  bookmarks     Bookmark[]
+  deck          Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  mediaUrls     CardMedia[]
+  progress      CardProgress[]
+  versions      CardVersion[]
+  reviewEvents  ReviewEvent[]
+  tags          Tag[]          @relation("CardToTag")
 
   @@index([deckId])
   @@index([publicId])
 }
 
 model CardProgress {
-  id              String   @id @default(cuid())
-  userId          String
-  cardId          String
-  easeFactor      Float    @default(2.5)
-  intervalDays    Int      @default(0)
-  repetitions     Int      @default(0)
-  dueAt           DateTime @default(now())
-  lastReviewedAt  DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-
-  // Enhanced fields for adaptive learning
-  difficulty      Float    @default(0.3) // 0.0 (easy) to 1.0 (hard), auto-adjusted
-  lapseCount      Int      @default(0) // Number of times card was forgotten
-  consecutiveCorrect Int   @default(0) // Streak of correct answers
-  totalReviews    Int      @default(0) // Total number of reviews
-  averageResponseTime Float? // Average time to answer (ms), for future use
-  lastGrade       Int?     // Last grade given (1,3,4,5)
-  difficultyTrend Float?   // Tracks changes in difficulty over time
-  recommendedNextReview DateTime? // Suggested next review time based on AI predictions
-  
-  // Spaced repetition analytics fields
-  recallProbability     Float  @default(0.0) // Probability of recalling the card
-  forgettingFrequency   Int    @default(0)   // How often the card is forgotten
-  examRepeatProbability Float  @default(0.0) // Probability of appearing in exam
-
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card            Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  id                    String    @id @default(cuid())
+  userId                String
+  cardId                String
+  easeFactor            Float     @default(2.5)
+  intervalDays          Int       @default(0)
+  repetitions           Int       @default(0)
+  dueAt                 DateTime  @default(now())
+  lastReviewedAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  difficulty            Float     @default(0.3)
+  lapseCount            Int       @default(0)
+  consecutiveCorrect    Int       @default(0)
+  totalReviews          Int       @default(0)
+  averageResponseTime   Float?
+  lastGrade             Int?
+  difficultyTrend       Float?
+  recommendedNextReview DateTime?
+  recallProbability     Float     @default(0.0)
+  forgettingFrequency   Int       @default(0)
+  examRepeatProbability Float     @default(0.0)
+  card                  Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, cardId])
   @@index([userId, dueAt])
@@ -164,7 +132,6 @@ model Achievement {
   title       String
   description String
   earnedAt    DateTime @default(now())
-
   user        User     @relation(fields: [userId], references: [id])
 }
 
@@ -174,99 +141,47 @@ model Comment {
   userId    String
   content   String
   createdAt DateTime @default(now())
-
   deck      Deck     @relation(fields: [deckId], references: [id])
   user      User     @relation(fields: [userId], references: [id])
 }
 
 model DeckSharedWith {
-  id        String @id @default(cuid())
-  deckId    String
-  userId    String
-
-  deck      Deck   @relation(fields: [deckId], references: [id])
+  id     String @id @default(cuid())
+  deckId String
+  userId String
+  deck   Deck   @relation(fields: [deckId], references: [id])
 }
 
 model CardMedia {
-  id        String @id @default(cuid())
-  cardId    String
-  mediaUrl  String
-
-  card      Card   @relation(fields: [cardId], references: [id])
+  id       String @id @default(cuid())
+  cardId   String
+  mediaUrl String
+  card     Card   @relation(fields: [cardId], references: [id])
 }
 
 model Tag {
   id    String @id @default(cuid())
   name  String @unique
-  cards Card[]
-  decks Deck[]
+  cards Card[] @relation("CardToTag")
+  decks Deck[] @relation("DeckToTag")
 }
 
-// ── Hierarchical Taxonomy (Subject → Topic → Subtopic) ─────────────
-model Subject {
-  id     String  @id @default(cuid())
-  name   String  @unique
-  topics Topic[]
-}
-
-model Topic {
-  id        String    @id @default(cuid())
-  name      String
-  subjectId String
-  subtopics Subtopic[]
-
-  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-
-  @@unique([subjectId, name])
-  @@index([subjectId])
-}
-
-model Subtopic {
-  id      String @id @default(cuid())
-  name    String
-  topicId String
-
-  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
-
-  @@unique([topicId, name])
-  @@index([topicId])
-}
-
-// ── Review Checklist (persisted per deck per reviewer) ──────────────
-model ReviewChecklist {
-  id              String  @id @default(cuid())
-  deckId          String
-  reviewerId      String
-  singleConcept   Boolean @default(false)
-  clearFraming    Boolean @default(false)
-  completeAnswer  Boolean @default(false)
-  sopMaintained   Boolean @default(false)
-  clinicallyAccurate Boolean @default(false)
-  updatedAt       DateTime @updatedAt
-
-  @@unique([deckId, reviewerId])
-  @@index([deckId])
-}
-
-// ── Review Event Log (for dashboard analytics) ──────────────────────
-// Every single review interaction is recorded here for time-series analytics.
 model ReviewEvent {
-  id              String   @id @default(cuid())
-  userId          String
-  cardId          String
-  deckId          String
-  grade           Int      // 1=Again, 3=Hard, 4=Good, 5=Easy
-  responseTimeMs  Int?     // Milliseconds between question shown → answer reveal
-  previousGrade   Int?     // Grade from the last review of this card by this user
-  sessionId       String?  // Groups reviews in a single study session
-  intervalDays    Int?     // Review interval at time of review
-  easeFactor      Float?   // Ease factor at time of review
-  streakCount     Int      @default(0) // Consecutive correct at time of review
-  createdAt       DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  deck Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  id             String   @id @default(cuid())
+  userId         String
+  cardId         String
+  deckId         String
+  grade          Int
+  responseTimeMs Int?
+  previousGrade  Int?
+  sessionId      String?
+  intervalDays   Int?
+  easeFactor     Float?
+  streakCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+  card           Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  deck           Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([cardId])
@@ -281,9 +196,8 @@ model Bookmark {
   userId    String
   cardId    String
   createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, cardId])
   @@index([userId])
@@ -295,10 +209,8 @@ model CardVersion {
   front     String
   back      String
   clozeText String?
-  editedBy  String?  // userId of who made the edit
   editedAt  DateTime @default(now())
-
-  card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@index([cardId])
 }
@@ -309,8 +221,7 @@ model RefreshToken {
   tokenHash String   @unique
   expiresAt DateTime
   createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -322,8 +233,7 @@ model PasswordResetToken {
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -335,8 +245,7 @@ model EmailVerificationToken {
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
 }
@@ -344,14 +253,13 @@ model EmailVerificationToken {
 model OtpToken {
   id           String   @id @default(cuid())
   userId       String
-  otpHash      String   // bcrypt hash of 6-digit OTP
-  sessionToken String   @unique // random hex returned to client as 2FA session ID
+  otpHash      String
+  sessionToken String   @unique
   attempts     Int      @default(0)
   expiresAt    DateTime
   used         Boolean  @default(false)
   createdAt    DateTime @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([sessionToken])
