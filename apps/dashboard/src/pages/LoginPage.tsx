@@ -27,25 +27,17 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className="login-container">
-      {/* Left branding panel */}
-      <div className="login-brand">
-        <div className="login-brand-inner">
-          <div className="login-logo">M</div>
-          <div className="login-brand-title">Memorix</div>
-          <div className="login-brand-tagline">Content Creation &amp; Governance Dashboard</div>
-          <div className="login-brand-features">
-            <div className="login-feature"><span className="login-feature-icon">📚</span> Create &amp; manage flashcard decks</div>
-            <div className="login-feature"><span className="login-feature-icon">✅</span> Review &amp; approve content</div>
-            <div className="login-feature"><span className="login-feature-icon">📊</span> Track pipeline analytics</div>
-          </div>
+      <div className="login-bg-glow" />
+      <div className="login-content">
+        <div className="login-header">
+          <div className="login-logo-mark">M</div>
+          <h1 className="login-brand-name">Memorix</h1>
+          <p className="login-brand-desc">Teacher Dashboard</p>
         </div>
-      </div>
 
-      {/* Right login panel */}
-      <div className="login-form-panel">
         <form className="login-card" onSubmit={handleSubmit}>
-          <div className="login-title">Welcome back</div>
-          <div className="login-subtitle">Sign in to your dashboard</div>
+          <div className="login-title">Sign in</div>
+          <div className="login-subtitle">Enter your credentials to access the dashboard</div>
 
           <div className="form-group">
             <label>Email</label>
@@ -53,7 +45,7 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="admin@memorix.app"
               required
             />
           </div>
@@ -71,9 +63,13 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
 
           {error && <div className="error-text">{error}</div>}
 
-          <button className="btn" type="submit" disabled={loading} style={{ marginTop: 16 }}>
+          <button className="btn" type="submit" disabled={loading}>
             {loading ? "Signing in…" : "Sign In"}
           </button>
+
+          <div className="login-footer">
+            <span className="login-roles">Admin · Content Lead · Creator</span>
+          </div>
         </form>
       </div>
     </div>

@@ -12,7 +12,7 @@ import { PrismaLibSql } from "@prisma/adapter-libsql";
 import bcrypt from "bcryptjs";
 import path from "path";
 
-const dbPath = path.resolve(process.cwd(), "dev.db");
+const dbPath = path.resolve(process.cwd(), "prisma", "dev.db");
 const adapter = new PrismaLibSql({ url: `file:${dbPath}` });
 const prisma = new PrismaClient({ adapter });
 
@@ -51,19 +51,48 @@ function randomLatency(
 async function main() {
   console.log("🌱 Seeding dashboard demo data...\n");
 
-  // Create teacher account (for dashboard login)
-  const teacherHash = await bcrypt.hash("teacher123", 12);
-  const teacher = await prisma.user.upsert({
-    where: { email: "teacher@memorix.app" },
+  // Create dashboard login accounts (one per non-student role)
+  const adminHash = await bcrypt.hash("admin123", 12);
+  const admin = await prisma.user.upsert({
+    where: { email: "admin@memorix.app" },
     update: {},
     create: {
-      email: "teacher@memorix.app",
-      passwordHash: teacherHash,
-      displayName: "Dr. Teacher",
+      email: "admin@memorix.app",
+      passwordHash: adminHash,
+      displayName: "Admin User",
       tier: "PRO",
+      role: "ADMIN",
     },
   });
-  console.log(`✅ Teacher: ${teacher.email} (password: teacher123)`);
+  console.log(`✅ Admin: ${admin.email} (password: admin123)`);
+
+  const contentLeadHash = await bcrypt.hash("content123", 12);
+  const contentLead = await prisma.user.upsert({
+    where: { email: "contentlead@memorix.app" },
+    update: {},
+    create: {
+      email: "contentlead@memorix.app",
+      passwordHash: contentLeadHash,
+      displayName: "Content Lead",
+      tier: "PRO",
+      role: "CONTENT_LEAD",
+    },
+  });
+  console.log(`✅ Content Lead: ${contentLead.email} (password: content123)`);
+
+  const creatorHash = await bcrypt.hash("creator123", 12);
+  const creator = await prisma.user.upsert({
+    where: { email: "creator@memorix.app" },
+    update: {},
+    create: {
+      email: "creator@memorix.app",
+      passwordHash: creatorHash,
+      displayName: "Creator User",
+      tier: "PRO",
+      role: "CREATOR",
+    },
+  });
+  console.log(`✅ Creator: ${creator.email} (password: creator123)`);
 
   // Create student accounts
   const students = [];
@@ -138,14 +167,14 @@ async function main() {
   const decks = [];
   for (const dd of deckData) {
     let deck = await prisma.deck.findFirst({
-      where: { title: dd.title, ownerUserId: teacher.id },
+      where: { title: dd.title, ownerUserId: creator.id },
     });
     if (!deck) {
       deck = await prisma.deck.create({
         data: {
           title: dd.title,
           description: dd.description,
-          ownerUserId: teacher.id,
+          ownerUserId: creator.id,
           isPublicCatalog: true,
           tierRequired: "FREE",
         },
@@ -242,8 +271,9 @@ async function main() {
   console.log(`✅ Created ${eventCount} review events`);
   console.log("\n🎉 Dashboard seed complete!");
   console.log("\n📌 Login credentials:");
-  console.log("   Email: teacher@memorix.app");
-  console.log("   Password: teacher123");
+  console.log("   1. Admin:        admin@memorix.app / admin123");
+  console.log("   2. Content Lead: contentlead@memorix.app / content123");
+  console.log("   3. Creator:      creator@memorix.app / creator123");
   console.log("\n🚀 Start the dashboard:");
   console.log("   1. cd apps/backend && npm run dev");
   console.log("   2. cd apps/dashboard && npm run dev");

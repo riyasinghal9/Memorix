@@ -1,34 +1,37 @@
 /* ── Global styles for teacher dashboard ── */
 :root {
-  --bg: #0c0d12;
-  --bg-card: #16181f;
-  --bg-card-hover: #1e2029;
-  --bg-elevated: #1c1e27;
-  --border: #25283a;
-  --border-light: #2f3348;
-  --text: #edeef3;
-  --text-secondary: #8b8fa7;
-  --text-tertiary: #5c6078;
-  --accent: #7c6cf0;
-  --accent-hover: #9b8cf8;
-  --accent-subtle: rgba(124, 108, 240, 0.1);
-  --accent-glow: rgba(124, 108, 240, 0.25);
-  --green: #34d399;
-  --green-subtle: rgba(52, 211, 153, 0.12);
-  --yellow: #fbbf24;
-  --yellow-subtle: rgba(251, 191, 36, 0.12);
-  --red: #f87171;
-  --red-subtle: rgba(248, 113, 113, 0.12);
-  --orange: #fb923c;
-  --blue: #60a5fa;
-  --blue-subtle: rgba(96, 165, 250, 0.12);
-  --purple: #c084fc;
-  --purple-subtle: rgba(192, 132, 252, 0.12);
+  --bg: #f4f5f7;
+  --bg-card: #ffffff;
+  --bg-card-hover: #f9fafb;
+  --bg-elevated: #ffffff;
+  --border: #e2e4e9;
+  --border-light: #eceef2;
+  --text: #1a1d26;
+  --text-secondary: #5a5f72;
+  --text-tertiary: #8b90a0;
+  --accent: #0d9488;
+  --accent-hover: #0f766e;
+  --accent-subtle: rgba(13, 148, 136, 0.08);
+  --accent-glow: rgba(13, 148, 136, 0.18);
+  --green: #10b981;
+  --green-subtle: rgba(16, 185, 129, 0.1);
+  --yellow: #f59e0b;
+  --yellow-subtle: rgba(245, 158, 11, 0.1);
+  --red: #ef4444;
+  --red-subtle: rgba(239, 68, 68, 0.08);
+  --orange: #f97316;
+  --blue: #3b82f6;
+  --blue-subtle: rgba(59, 130, 246, 0.08);
+  --purple: #8b5cf6;
+  --purple-subtle: rgba(139, 92, 246, 0.08);
+  --sidebar-bg: #1e2330;
+  --sidebar-text: #c9cdd8;
+  --sidebar-active: rgba(13, 148, 136, 0.15);
   --radius: 12px;
   --radius-sm: 8px;
-  --shadow-sm: 0 1px 2px rgba(0,0,0,0.3);
-  --shadow-md: 0 4px 12px rgba(0,0,0,0.25);
-  --shadow-lg: 0 8px 24px rgba(0,0,0,0.3);
+  --shadow-sm: 0 1px 3px rgba(0,0,0,0.06);
+  --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-lg: 0 8px 24px rgba(0,0,0,0.1);
 }
 
 * {
@@ -65,8 +68,8 @@ a:hover {
 
 .sidebar {
   width: 250px;
-  background: var(--bg-card);
-  border-right: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  border-right: none;
   padding: 20px 14px;
   position: fixed;
   top: 0;
@@ -79,7 +82,7 @@ a:hover {
 .sidebar-logo {
   font-size: 19px;
   font-weight: 800;
-  color: var(--accent);
+  color: #fff;
   margin-bottom: 4px;
   letter-spacing: -0.03em;
   display: flex;
@@ -95,7 +98,7 @@ a:hover {
   justify-content: center;
   width: 32px;
   height: 32px;
-  background: linear-gradient(135deg, var(--accent), #a78bfa);
+  background: linear-gradient(135deg, var(--accent), #14b8a6);
   border-radius: 8px;
   font-size: 16px;
   font-weight: 800;
@@ -105,7 +108,7 @@ a:hover {
 
 .sidebar-subtitle {
   font-size: 11px;
-  color: var(--text-tertiary);
+  color: rgba(255,255,255,0.4);
   margin-bottom: 28px;
   padding: 0 8px;
   font-weight: 500;
@@ -125,7 +128,7 @@ a:hover {
   gap: 10px;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--sidebar-text);
   font-size: 13.5px;
   font-weight: 500;
   transition: all 0.15s;
@@ -133,12 +136,12 @@ a:hover {
   position: relative;
 }
 .sidebar-link:hover {
-  background: var(--bg-card-hover);
-  color: var(--text);
+  background: rgba(255,255,255,0.06);
+  color: #fff;
 }
 .sidebar-link.active {
-  background: var(--accent-subtle);
-  color: var(--accent);
+  background: var(--sidebar-active);
+  color: #5eead4;
   font-weight: 600;
 }
 .sidebar-link.active::before {
@@ -149,7 +152,7 @@ a:hover {
   transform: translateY(-50%);
   width: 3px;
   height: 18px;
-  background: var(--accent);
+  background: #5eead4;
   border-radius: 0 3px 3px 0;
 }
 
@@ -417,115 +420,112 @@ tr:hover td {
 /* ── Login ── */
 .login-container {
   display: flex;
-  min-height: 100vh;
-}
-
-/* Left branding panel */
-.login-brand {
-  flex: 1;
-  background: linear-gradient(135deg, #4338ca 0%, #6d28d9 50%, #7c3aed 100%);
-  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px;
+  min-height: 100vh;
+  background: var(--bg);
   position: relative;
   overflow: hidden;
 }
 
-.login-brand::before {
+.login-bg-glow {
+  position: absolute;
+  width: 600px;
+  height: 600px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(13, 148, 136, 0.1) 0%, transparent 70%);
+  top: -150px;
+  right: -100px;
+  pointer-events: none;
+}
+
+.login-bg-glow::after {
   content: "";
   position: absolute;
-  inset: 0;
-  background: radial-gradient(circle at 30% 70%, rgba(255,255,255,0.08) 0%, transparent 60%),
-              radial-gradient(circle at 80% 20%, rgba(255,255,255,0.05) 0%, transparent 50%);
+  width: 400px;
+  height: 400px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(20, 184, 166, 0.08) 0%, transparent 70%);
+  bottom: -200px;
+  left: -100px;
 }
 
-.login-brand-inner {
-  position: relative;
-  z-index: 1;
-  max-width: 380px;
-}
-
-.login-logo {
-  width: 64px;
-  height: 64px;
-  background: rgba(255,255,255,0.15);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.25);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 28px;
-}
-
-.login-brand-title {
-  font-size: 36px;
-  font-weight: 800;
-  color: #fff;
-  margin-bottom: 10px;
-  letter-spacing: -0.5px;
-}
-
-.login-brand-tagline {
-  font-size: 16px;
-  color: rgba(255,255,255,0.75);
-  line-height: 1.5;
-  margin-bottom: 40px;
-}
-
-.login-brand-features {
+.login-content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.login-feature {
-  display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 14px;
-  color: rgba(255,255,255,0.9);
+  width: 100%;
+  max-width: 400px;
+  padding: 32px 24px;
+  position: relative;
+  z-index: 1;
 }
 
-.login-feature-icon {
-  font-size: 18px;
+.login-header {
+  text-align: center;
+  margin-bottom: 36px;
 }
 
-/* Right form panel */
-.login-form-panel {
-  flex: 1;
+.login-logo-mark {
+  width: 56px;
+  height: 56px;
+  background: linear-gradient(135deg, var(--accent), #14b8a6);
+  border-radius: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 24px;
-  background: var(--bg);
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 auto 16px;
+  box-shadow: 0 4px 20px rgba(13, 148, 136, 0.3);
+}
+
+.login-brand-name {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.04em;
+  margin-bottom: 4px;
+}
+
+.login-brand-desc {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  font-weight: 400;
 }
 
 .login-card {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 44px;
+  padding: 36px 32px;
   width: 100%;
-  max-width: 420px;
   box-shadow: var(--shadow-lg);
 }
 
 .login-title {
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   letter-spacing: -0.03em;
 }
 
 .login-subtitle {
   color: var(--text-secondary);
-  font-size: 14px;
-  margin-bottom: 32px;
+  font-size: 13px;
+  margin-bottom: 28px;
+}
+
+.login-footer {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.login-roles {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.02em;
 }
 
 .form-group {
@@ -559,7 +559,8 @@ tr:hover td {
 .btn {
   width: 100%;
   padding: 12px;
-  background: linear-gradient(135deg, var(--accent), #9b8cf8);
+  margin-top: 8px;
+  background: linear-gradient(135deg, var(--accent), #14b8a6);
   color: white;
   border: none;
   border-radius: var(--radius-sm);
@@ -567,11 +568,11 @@ tr:hover td {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-  box-shadow: 0 2px 8px rgba(124, 108, 240, 0.3);
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.25);
 }
 .btn:hover {
-  background: linear-gradient(135deg, var(--accent-hover), #b4a4fc);
-  box-shadow: 0 4px 14px rgba(124, 108, 240, 0.4);
+  background: linear-gradient(135deg, var(--accent-hover), #0d9488);
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35);
   transform: translateY(-1px);
 }
 .btn:disabled {
@@ -636,15 +637,11 @@ tr:hover td {
 }
 
 @media (max-width: 768px) {
-  .login-container {
-    flex-direction: column;
+  .login-content {
+    padding: 24px 16px;
   }
-  .login-brand {
-    padding: 32px 24px;
-    min-height: auto;
-  }
-  .login-brand-features {
-    display: none;
+  .login-card {
+    padding: 28px 20px;
   }
 }
 

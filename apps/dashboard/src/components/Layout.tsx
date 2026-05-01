@@ -115,7 +115,7 @@ export function Layout({
 
         {visibleNavItems.length > 0 && (
           <>
-            <div style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "1px", padding: "16px 12px 8px" }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: "1px", padding: "16px 12px 8px" }}>
               Analytics
             </div>
             <nav className="sidebar-nav">
@@ -135,8 +135,8 @@ export function Layout({
         )}
 
         {visibleContentItems.length > 0 && (
-          <div style={{ borderTop: visibleNavItems.length > 0 ? "1px solid var(--border)" : "none", marginTop: visibleNavItems.length > 0 ? 16 : 8, paddingTop: 16 }}>
-            <div style={{ fontSize: 10, fontWeight: 700, color: "var(--text-secondary)", textTransform: "uppercase", letterSpacing: "1px", padding: "0 12px 8px" }}>
+          <div style={{ borderTop: visibleNavItems.length > 0 ? "1px solid rgba(255,255,255,0.08)" : "none", marginTop: visibleNavItems.length > 0 ? 16 : 8, paddingTop: 16 }}>
+            <div style={{ fontSize: 10, fontWeight: 700, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: "1px", padding: "0 12px 8px" }}>
               Content Ops
             </div>
             <nav className="sidebar-nav">
