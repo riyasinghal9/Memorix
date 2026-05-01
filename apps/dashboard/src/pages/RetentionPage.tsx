@@ -1,9 +1,18 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 export function RetentionPage() {
-  const { data, loading } = useFetch(() => api.retentionRates(), []);
+  const [deckId, setDeckId] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.retentionRates(Object.keys(params).length ? params : undefined), [deckId, dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading retention data…</div>;
   if (!data || data.length === 0)
@@ -20,6 +29,8 @@ export function RetentionPage() {
         <h1>Retention Rate per Topic</h1>
         <p>Percentage of reviews where students successfully recalled (Good + Easy)</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom={dateFrom} dateTo={dateTo} onDeckChange={setDeckId} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
 
       <div className="card" style={{ marginBottom: 24 }}>
         <div className="card-header">

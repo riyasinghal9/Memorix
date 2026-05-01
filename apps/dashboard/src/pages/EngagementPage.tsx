@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 import {
   AreaChart,
   Area,
@@ -11,7 +13,12 @@ import {
 } from "recharts";
 
 export function EngagementPage() {
-  const { data, loading } = useFetch(() => api.engagement(), []);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.engagement(Object.keys(params).length ? params : undefined), [dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading engagement data…</div>;
   if (!data)
@@ -23,6 +30,8 @@ export function EngagementPage() {
         <h1>Engagement Metrics</h1>
         <p>Monitor student activity, review frequency, and platform usage</p>
       </div>
+
+      <AnalyticsFilters deckId="" dateFrom={dateFrom} dateTo={dateTo} onDeckChange={() => {}} onDateFromChange={setDateFrom} onDateToChange={setDateTo} showDeckFilter={false} />
 
       <div className="stats-grid">
         <div className="stat-card">

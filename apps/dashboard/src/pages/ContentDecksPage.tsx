@@ -98,8 +98,21 @@ function CreateDeckModal({ creators, onClose, onCreated }: CreateDeckModalProps)
   const [creatorId, setCreatorId] = useState("");
   const [targetCardCount, setTargetCardCount] = useState("");
   const [deadline, setDeadline] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const [topicId, setTopicId] = useState("");
+  const [subtopicId, setSubtopicId] = useState("");
+  const [taxonomy, setTaxonomy] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    api.getTaxonomy().then(setTaxonomy).catch(() => {});
+  }, []);
+
+  const selectedSubject = taxonomy.find((s) => s.id === subjectId);
+  const topics = selectedSubject?.topics ?? [];
+  const selectedTopic = topics.find((t: any) => t.id === topicId);
+  const subtopics = selectedTopic?.subtopics ?? [];
 
   async function handleCreate() {
     if (!title.trim()) return;
@@ -112,6 +125,9 @@ function CreateDeckModal({ creators, onClose, onCreated }: CreateDeckModalProps)
         creatorId: creatorId || undefined,
         targetCardCount: targetCardCount ? parseInt(targetCardCount) : undefined,
         deadline: deadline || undefined,
+        subjectId: subjectId || undefined,
+        topicId: topicId || undefined,
+        subtopicId: subtopicId || undefined,
       });
       onCreated();
     } catch (e: any) {
@@ -148,6 +164,44 @@ function CreateDeckModal({ creators, onClose, onCreated }: CreateDeckModalProps)
             ))}
           </select>
         </div>
+        {/* Taxonomy dropdowns */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+          <div className="form-group">
+            <label>Subject</label>
+            <select
+              value={subjectId}
+              onChange={(e) => { setSubjectId(e.target.value); setTopicId(""); setSubtopicId(""); }}
+              style={selectStyle}
+            >
+              <option value="">— None —</option>
+              {taxonomy.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Topic</label>
+            <select
+              value={topicId}
+              onChange={(e) => { setTopicId(e.target.value); setSubtopicId(""); }}
+              disabled={!subjectId}
+              style={selectStyle}
+            >
+              <option value="">— None —</option>
+              {topics.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+          <div className="form-group">
+            <label>Subtopic</label>
+            <select
+              value={subtopicId}
+              onChange={(e) => setSubtopicId(e.target.value)}
+              disabled={!topicId}
+              style={selectStyle}
+            >
+              <option value="">— None —</option>
+              {subtopics.map((st: any) => <option key={st.id} value={st.id}>{st.name}</option>)}
+            </select>
+          </div>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div className="form-group">
             <label>Target Card Count</label>
@@ -180,6 +234,9 @@ export function ContentDecksPage() {
   const [creators, setCreators] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
   const [rejectTarget, setRejectTarget] = useState<Deck | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -222,7 +279,19 @@ export function ContentDecksPage() {
     }
   }
 
-  const filtered = statusFilter === "ALL" ? decks : decks.filter((d) => d.status === statusFilter);
+  const filtered = decks.filter((d) => {
+    const matchStatus = statusFilter === "ALL" || d.status === statusFilter;
+    const q = search.toLowerCase();
+    const matchSearch = !q
+      || d.title.toLowerCase().includes(q)
+      || (d.creator?.displayName ?? "").toLowerCase().includes(q)
+      || (d.creator?.email ?? "").toLowerCase().includes(q);
+    return matchStatus && matchSearch;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const counts = STATUS_ORDER.reduce((acc, s) => {
     acc[s] = decks.filter((d) => d.status === s).length;
@@ -239,10 +308,19 @@ export function ContentDecksPage() {
         <button onClick={() => setShowCreate(true)} style={btnPrimary}>+ New Deck</button>
       </div>
 
-      {/* Status summary chips */}
+      {/* Search + Status filters */}
+      <div style={{ display: "flex", gap: 12, marginBottom: 16, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          placeholder="Search decks or creators..."
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          style={{ padding: "8px 14px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, minWidth: 220 }}
+        />
+      </div>
+
       <div style={{ display: "flex", gap: 10, marginBottom: 24, flexWrap: "wrap" }}>
         <button
-          onClick={() => setStatusFilter("ALL")}
+          onClick={() => { setStatusFilter("ALL"); setPage(1); }}
           style={chipStyle(statusFilter === "ALL")}
         >
           All ({decks.length})
@@ -250,7 +328,7 @@ export function ContentDecksPage() {
         {STATUS_ORDER.map((s) => (
           <button
             key={s}
-            onClick={() => setStatusFilter(s)}
+            onClick={() => { setStatusFilter(s); setPage(1); }}
             style={chipStyle(statusFilter === s)}
           >
             {s} ({counts[s] ?? 0})
@@ -272,6 +350,7 @@ export function ContentDecksPage() {
           <p>Create a deck or change the filter above</p>
         </div>
       ) : (
+        <>
         <div className="card" style={{ padding: 0 }}>
           <div className="table-wrapper">
             <table>
@@ -288,7 +367,7 @@ export function ContentDecksPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((deck) => (
+                {paginated.map((deck) => (
                   <tr key={deck.id}>
                     <td>
                       <div style={{ fontWeight: 600, fontSize: 13 }}>{deck.title}</div>
@@ -358,6 +437,36 @@ export function ContentDecksPage() {
             </table>
           </div>
         </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 16, fontSize: 13, color: "var(--text-secondary)" }}>
+            <span>Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length} decks</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button onClick={() => setPage(1)} disabled={safePage === 1} style={paginationBtn(false)}>«</button>
+              <button onClick={() => setPage(safePage - 1)} disabled={safePage === 1} style={paginationBtn(false)}>‹</button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - safePage) <= 1)
+                .reduce<(number | "…")[]>((acc, p, i, arr) => {
+                  if (i > 0 && p - (arr[i - 1] as number) > 1) acc.push("…");
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((p, i) =>
+                  p === "…" ? (
+                    <span key={`e${i}`} style={{ padding: "4px 6px", color: "var(--text-secondary)" }}>…</span>
+                  ) : (
+                    <button key={p} onClick={() => setPage(p)} style={paginationBtn(p === safePage)}>
+                      {p}
+                    </button>
+                  )
+                )}
+              <button onClick={() => setPage(safePage + 1)} disabled={safePage === totalPages} style={paginationBtn(false)}>›</button>
+              <button onClick={() => setPage(totalPages)} disabled={safePage === totalPages} style={paginationBtn(false)}>»</button>
+            </div>
+          </div>
+        )}
+        </>
       )}
 
       {rejectTarget && (
@@ -421,11 +530,26 @@ const btnSmallPurple: React.CSSProperties = {
   border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer",
 };
 
+const selectStyle: React.CSSProperties = {
+  width: "100%", padding: "10px 14px", background: "var(--bg)",
+  border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13,
+};
+
 function chipStyle(active: boolean): React.CSSProperties {
   return {
     padding: "5px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600,
     cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
     background: active ? "rgba(99,102,241,0.15)" : "transparent",
     color: active ? "var(--accent)" : "var(--text-secondary)",
+  };
+}
+
+function paginationBtn(active: boolean): React.CSSProperties {
+  return {
+    padding: "5px 10px", borderRadius: 6, fontSize: 12, fontWeight: 500,
+    cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
+    background: active ? "rgba(99,102,241,0.15)" : "transparent",
+    color: active ? "var(--accent)" : "var(--text-secondary)",
+    minWidth: 32, textAlign: "center",
   };
 }

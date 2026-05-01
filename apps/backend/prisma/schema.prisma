@@ -57,6 +57,11 @@ model Deck {
   averageRecallProbability Float? // Average recall probability for the deck
   totalReviews             Int     @default(0) // Total number of reviews for the deck
 
+  // Taxonomy (predefined hierarchy)
+  subjectId       String?
+  topicId         String?
+  subtopicId      String?
+
   // Content governance fields
   status          String    @default("DRAFT")  // DRAFT, SUBMITTED, UNDER_REVIEW, REJECTED, APPROVED, PUBLISHED
   assignedTo      String?   // userId of assigned creator
@@ -93,6 +98,12 @@ model Card {
   category  String   @default("factual") // "factual" or "conceptual"
   clozeText String?  // Full text with {{blank}} markers for cloze cards
   personalNote String? // User's personal annotation/mnemonic
+  explanation   String? // Optional structured explanation
+  difficulty    Int     @default(0) // 0=unset, 1=Easy, 2=Medium, 3=Hard, 4=Very Hard
+  // Taxonomy (predefined hierarchy)
+  subjectId     String?
+  topicId       String?
+  subtopicId    String?
   // Content governance fields
   cardStatus    String  @default("DRAFT") // DRAFT, APPROVED, REJECTED
   rejectionTag  String? // AMBIGUOUS_FRAMING, MULTI_CONCEPT, INCOMPLETE_ANSWER, SOP_VIOLATION, TAG_MISMATCH, CLINICAL_INACCURACY
@@ -191,6 +202,52 @@ model Tag {
   decks Deck[]
 }
 
+// ── Hierarchical Taxonomy (Subject → Topic → Subtopic) ─────────────
+model Subject {
+  id     String  @id @default(cuid())
+  name   String  @unique
+  topics Topic[]
+}
+
+model Topic {
+  id        String    @id @default(cuid())
+  name      String
+  subjectId String
+  subtopics Subtopic[]
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, name])
+  @@index([subjectId])
+}
+
+model Subtopic {
+  id      String @id @default(cuid())
+  name    String
+  topicId String
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, name])
+  @@index([topicId])
+}
+
+// ── Review Checklist (persisted per deck per reviewer) ──────────────
+model ReviewChecklist {
+  id              String  @id @default(cuid())
+  deckId          String
+  reviewerId      String
+  singleConcept   Boolean @default(false)
+  clearFraming    Boolean @default(false)
+  completeAnswer  Boolean @default(false)
+  sopMaintained   Boolean @default(false)
+  clinicallyAccurate Boolean @default(false)
+  updatedAt       DateTime @updatedAt
+
+  @@unique([deckId, reviewerId])
+  @@index([deckId])
+}
+
 // ── Review Event Log (for dashboard analytics) ──────────────────────
 // Every single review interaction is recorded here for time-series analytics.
 model ReviewEvent {
@@ -238,6 +295,7 @@ model CardVersion {
   front     String
   back      String
   clozeText String?
+  editedBy  String?  // userId of who made the edit
   editedAt  DateTime @default(now())
 
   card Card @relation(fields: [cardId], references: [id], onDelete: Cascade)

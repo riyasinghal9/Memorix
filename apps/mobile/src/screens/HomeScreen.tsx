@@ -15,8 +15,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList, TabParamList } from "../App";
 import { MenuModal } from "../components/MenuModal";
 import { LineChart } from "react-native-chart-kit";
-import Svg, { Circle, G } from "react-native-svg";
-import { Menu, Settings, ChevronDown, Flame, Clock, BookOpen, CheckCircle, TrendingUp, Zap } from "lucide-react-native";
+import { Menu, Settings, ChevronDown, Calendar, Clock, BookOpen, CheckCircle, Search as SearchIcon, ArrowRight } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { api } from "../api";
 import { useResponsive } from "../hooks/useResponsive";
@@ -58,36 +57,26 @@ type UserStats = {
 
 const courses = COURSES;
 
-/* ── Memory Health Score Circle ── */
+/* ── Memory Health Bar ── */
 function MemoryHealthCircle({ score, size, t, colors }: { score: number; size: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
-  const sw = Math.round(size * 0.083);
-  const r = (size - sw) / 2;
-  const circ = r * 2 * Math.PI;
-  const progress = (score / 100) * circ;
   const color = score >= 80 ? colors.gradeGood : score >= 60 ? colors.gradeHard : colors.accent;
 
   return (
-    <View style={{ position: "relative", alignItems: "center", justifyContent: "center" }}>
-      <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.border} strokeWidth={sw} fill="transparent" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={sw} fill="transparent" strokeDasharray={`${progress} ${circ}`} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      </Svg>
-      <View style={{ position: "absolute", alignItems: "center" }}>
+    <View style={{ width: "100%" }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+        <Text style={{ fontSize: t.label, fontWeight: "700", color }}>Memory Health</Text>
         <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color }}>{score}%</Text>
-        <Text style={{ fontSize: t.tiny, color: colors.textMuted, fontWeight: "500" }}>Memory Health</Text>
+      </View>
+      <View style={{ height: 8, backgroundColor: colors.bgInput, borderRadius: 4 }}>
+        <View style={{ height: 8, width: `${score}%`, backgroundColor: color, borderRadius: 4 }} />
       </View>
     </View>
   );
 }
 
-/* ── Volatile Topics Circle ── */
+/* ── Volatile Topics Stats ── */
 function VolatileTopicsCircle({ high, moderate, low, size, t, colors }: { high: number; moderate: number; low: number; size: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
   const total = high + moderate + low;
-  const safeTotal = total || 1; // only for division, not for display
-  const sw = Math.round(size * 0.125);
-  const r = (size - sw) / 2;
-  const circ = r * 2 * Math.PI;
-  const hA = (high / safeTotal) * 360, mA = (moderate / safeTotal) * 360;
 
   return (
     <View style={[styles.volatileContainer, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
@@ -100,30 +89,24 @@ function VolatileTopicsCircle({ high, moderate, low, size, t, colors }: { high: 
         </View>
       ) : (
         <>
-          <View style={styles.volatileCircleWrapper}>
-            <Svg width={size} height={size}>
-              <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
-                <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.accent} strokeWidth={sw} fill="transparent" strokeDasharray={`${(hA / 360) * circ} ${circ}`} strokeDashoffset={0} />
-                <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.gradeHard} strokeWidth={sw} fill="transparent" strokeDasharray={`${(mA / 360) * circ} ${circ}`} strokeDashoffset={-((hA / 360) * circ)} />
-                <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.gradeGood} strokeWidth={sw} fill="transparent" strokeDasharray={`${(((safeTotal - high - moderate) / safeTotal) * 360 / 360) * circ} ${circ}`} strokeDashoffset={-(((hA + mA) / 360) * circ)} />
-              </G>
-            </Svg>
-            <View style={styles.volatileCenterText}>
-              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.text }}>{total}</Text>
-              <Text style={{ fontSize: t.tiny, color: colors.textMuted, fontWeight: "500" }}>Cards</Text>
+          <View style={{ flexDirection: "row", justifyContent: "space-around", paddingVertical: 16 }}>
+            <View style={{ alignItems: "center" }}>
+              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.accent }}>{high}</Text>
+              <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>High Priority</Text>
+            </View>
+            <View style={{ alignItems: "center" }}>
+              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.gradeHard }}>{moderate}</Text>
+              <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>Moderate</Text>
+            </View>
+            <View style={{ alignItems: "center" }}>
+              <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.gradeGood }}>{low}</Text>
+              <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>Low Priority</Text>
             </View>
           </View>
-          <View style={styles.volatileLegend}>
-            {[
-              { color: colors.accent, label: `High Priority (${high})` },
-              { color: colors.gradeHard, label: `Moderate (${moderate})` },
-              { color: colors.gradeGood, label: `Low Priority (${low})` },
-            ].map((item) => (
-              <View key={item.label} style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: item.color }]} />
-                <Text style={{ fontSize: t.caption, color: colors.textSecondary }}>{item.label}</Text>
-              </View>
-            ))}
+          <View style={{ height: 8, backgroundColor: colors.bgInput, borderRadius: 4, flexDirection: "row", overflow: "hidden" }}>
+            {high > 0 && <View style={{ flex: high, backgroundColor: colors.accent, height: 8 }} />}
+            {moderate > 0 && <View style={{ flex: moderate, backgroundColor: colors.gradeHard, height: 8 }} />}
+            {low > 0 && <View style={{ flex: low, backgroundColor: colors.gradeGood, height: 8 }} />}
           </View>
         </>
       )}
@@ -264,7 +247,7 @@ export function HomeScreen({ navigation }: Props) {
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => navigation.navigate("Search")} accessibilityLabel="Search cards" accessibilityRole="button">
-              <Text style={{ fontSize: 16 }}>🔍</Text>
+              <SearchIcon size={16} color={colors.textSecondary} />
             </TouchableOpacity>
             <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => navigation.navigate("Settings")} accessibilityLabel="Settings" accessibilityRole="button">
               <Settings size={18} color={colors.textSecondary} />
@@ -293,7 +276,7 @@ export function HomeScreen({ navigation }: Props) {
             YOUR DASHBOARD
           </Text>
           <Text style={{ fontSize: t.pageTitle + 2, fontWeight: "900", color: colors.text, letterSpacing: -0.5 }}>
-            Keep the streak{"\n"}alive 🔥
+            Keep learning,{"\n"}keep growing
           </Text>
         </View>
       </LinearGradient>
@@ -321,7 +304,7 @@ export function HomeScreen({ navigation }: Props) {
             {/* Stats Grid */}
             {statCols === 4 ? (
               <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(24) }]}>
-                <StatCard value={stats.currentStreak} label="Day Streak" icon={<Flame size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
+                <StatCard value={stats.currentStreak} label="Days Active" icon={<Calendar size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
                 <StatCard value={stats.dailyTimeSpent} label="Minutes Today" icon={<Clock size={20} color={colors.purple} />} valueColor={colors.purple} gradientColors={[colors.purple + "30", colors.purple + "08"]} />
                 <StatCard value={stats.newCardsReviewed} label="New Cards" icon={<BookOpen size={20} color={colors.gradeEasy} />} valueColor={colors.gradeEasy} gradientColors={[colors.gradeEasy + "30", colors.gradeEasy + "08"]} />
                 <StatCard value={stats.oldCardsMastered} label="Mastered" icon={<CheckCircle size={20} color={colors.gradeGood} />} valueColor={colors.gradeGood} gradientColors={[colors.gradeGood + "30", colors.gradeGood + "08"]} />
@@ -329,7 +312,7 @@ export function HomeScreen({ navigation }: Props) {
             ) : (
               <>
                 <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(12) }]}>
-                  <StatCard value={stats.currentStreak} label="Day Streak" icon={<Flame size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
+                  <StatCard value={stats.currentStreak} label="Days Active" icon={<Calendar size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
                   <StatCard value={stats.dailyTimeSpent} label="Minutes Today" icon={<Clock size={20} color={colors.purple} />} valueColor={colors.purple} gradientColors={[colors.purple + "30", colors.purple + "08"]} />
                 </View>
                 <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(24) }]}>
@@ -392,9 +375,8 @@ export function HomeScreen({ navigation }: Props) {
                 end={{ x: 1, y: 0 }}
                 style={styles.ctaGradient}
               >
-                <Zap size={20} color="#FFF" style={{ marginRight: 8 }} />
                 <Text style={{ fontSize: t.body, fontWeight: "800", color: "#FFF", letterSpacing: 0.5 }}>Start Studying</Text>
-                <TrendingUp size={18} color="#FFF" style={{ marginLeft: 8 }} />
+                <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />
               </LinearGradient>
             </TouchableOpacity>
           </>

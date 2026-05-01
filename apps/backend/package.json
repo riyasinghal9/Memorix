@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate-public-ids": "tsx scripts/migrate-public-ids.ts",
     "db:seed": "tsx prisma/seed.ts",
-    "db:seed-dashboard": "tsx scripts/seed-dashboard.ts"
+    "db:seed-dashboard": "tsx scripts/seed-dashboard.ts",
+    "db:seed-governance": "tsx scripts/seed-content-governance.ts"
   },
   "dependencies": {
     "@fastify/cors": "9.0.1",

@@ -28,6 +28,7 @@ import { commentRoutes } from "./routes/commentRoutes.js";
 import { achievementRoutes } from "./routes/achievementRoutes.js";
 import { contentRoutes } from "./routes/contentRoutes.js";
 import { bookmarkRoutes } from "./routes/bookmarkRoutes.js";
+import { taxonomyRoutes } from "./routes/taxonomyRoutes.js";
 import { startCronJobs } from "./cron.js";
 import { join } from "path";
 
@@ -93,6 +94,7 @@ await app.register(commentRoutes);
 await app.register(achievementRoutes);
 await app.register(contentRoutes);
 await app.register(bookmarkRoutes);
+await app.register(taxonomyRoutes);
 
 await app.listen({ port: env.PORT, host: "0.0.0.0" });
 

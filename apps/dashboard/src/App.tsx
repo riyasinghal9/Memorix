@@ -16,6 +16,8 @@ import { ContentDecksPage } from "./pages/ContentDecksPage";
 import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { CreatorsPage } from "./pages/CreatorsPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
+import { TaxonomyPage } from "./pages/TaxonomyPage";
+import { ContentStatsPage } from "./pages/ContentStatsPage";
 
 // Allowed roles per route
 const ANALYTICS_ROLES = ["CONTENT_LEAD", "ADMIN"];
@@ -90,6 +92,12 @@ export function App() {
           } />
           <Route path="/content/creators" element={
             <RequireRole allowed={REVIEWER_ROLES}><CreatorsPage /></RequireRole>
+          } />
+          <Route path="/content/taxonomy" element={
+            <RequireRole allowed={REVIEWER_ROLES}><TaxonomyPage /></RequireRole>
+          } />
+          <Route path="/content/stats" element={
+            <RequireRole allowed={CONTENT_ROLES}><ContentStatsPage /></RequireRole>
           } />
 
           {/* Users & Roles — ADMIN only */}

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Animated } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { LinearGradient } from "expo-linear-gradient";
+import { Sparkles } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 import { getToken } from "../api";
@@ -57,7 +58,7 @@ export function SplashScreen({ navigation }: Props) {
             colors={[colors.accent + "25", colors.accent + "10"]}
             style={styles.logoIcon}
           >
-            <Text style={{ fontSize: scale(32), color: colors.accent }}>✦</Text>
+            <Sparkles size={scale(32)} color={colors.accent} />
           </LinearGradient>
           <Text style={[styles.logo, { fontSize: typography.splashLogo, color: colors.text }]}>
             Memor<Text style={{ color: colors.accent }}>ix</Text>

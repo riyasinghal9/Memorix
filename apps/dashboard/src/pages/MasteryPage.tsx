@@ -1,8 +1,13 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 
 export function MasteryPage() {
-  const { data, loading } = useFetch(() => api.attemptsToMastery(), []);
+  const [deckId, setDeckId] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  const { data, loading } = useFetch(() => api.attemptsToMastery(Object.keys(params).length ? params : undefined), [deckId]);
 
   if (loading) return <div className="loading">Loading mastery data…</div>;
   if (!data || data.length === 0)
@@ -18,6 +23,8 @@ export function MasteryPage() {
         <h1>Attempts to Mastery</h1>
         <p>How many reviews students need before mastering each concept</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom="" dateTo="" onDeckChange={setDeckId} onDateFromChange={() => {}} onDateToChange={() => {}} showDeckFilter={true} />
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -50,6 +57,7 @@ export function MasteryPage() {
             <thead>
               <tr>
                 <th>Concept</th>
+                <th>Type</th>
                 <th>Deck</th>
                 <th>Total Reviews</th>
                 <th>Consecutive Correct</th>
@@ -61,6 +69,7 @@ export function MasteryPage() {
               {data.map((d: any) => (
                 <tr key={d.cardId}>
                   <td style={{ maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.front}</td>
+                  <td><span className={`badge ${d.cardType === "cloze" ? "badge-purple" : "badge-blue"}`} style={{ fontSize: 10 }}>{d.cardType}</span></td>
                   <td>{d.deckTitle}</td>
                   <td style={{ fontWeight: 600 }}>{d.totalReviews}</td>
                   <td>{d.consecutiveCorrect}</td>

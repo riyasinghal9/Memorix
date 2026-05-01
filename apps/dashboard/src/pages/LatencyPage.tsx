@@ -1,13 +1,22 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 export function LatencyPage() {
-  const { data, loading } = useFetch(() => api.recallLatency(), []);
+  const [deckId, setDeckId] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.recallLatency(Object.keys(params).length ? params : undefined), [deckId, dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading latency data…</div>;
   if (!data || data.length === 0)
-    return <div className="empty-state"><h3>No latency data</h3><p>To track recall latency, students need to submit responseTimeMs when grading cards</p></div>;
+    return <div className="empty-state"><h3>No latency data</h3><p>Latency is recorded automatically when students review cards in the app</p></div>;
 
   const chartData = data.slice(0, 20).map((d: any) => ({
     name: d.front.length > 45 ? d.front.slice(0, 45) + "…" : d.front,
@@ -27,6 +36,8 @@ export function LatencyPage() {
         <h1>Recall Latency</h1>
         <p>Average response time per concept — slower = weaker memory, even if answered correctly</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom={dateFrom} dateTo={dateTo} onDeckChange={setDeckId} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -71,6 +82,7 @@ export function LatencyPage() {
             <thead>
               <tr>
                 <th>Concept</th>
+                <th>Type</th>
                 <th>Deck</th>
                 <th>Avg Latency</th>
                 <th>Reviews</th>
@@ -81,6 +93,7 @@ export function LatencyPage() {
               {data.map((d: any) => (
                 <tr key={d.cardId}>
                   <td style={{ maxWidth: 300, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.front}</td>
+                  <td><span className={`badge ${d.cardType === "cloze" ? "badge-purple" : "badge-blue"}`} style={{ fontSize: 10 }}>{d.cardType}</span></td>
                   <td>{d.deckTitle}</td>
                   <td style={{ fontWeight: 600 }}>{(d.avgLatencyMs / 1000).toFixed(1)}s</td>
                   <td>{d.reviewCount}</td>

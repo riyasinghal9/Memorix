@@ -73,7 +73,7 @@ export async function getConceptWeaknessHeatmap(filters: {
   const events = await prisma.reviewEvent.findMany({
     where,
     include: {
-      card: { select: { id: true, publicId: true, front: true } },
+      card: { select: { id: true, publicId: true, front: true, cardType: true } },
       deck: { select: { id: true, publicId: true, title: true } },
     },
   });
@@ -87,7 +87,7 @@ export async function getConceptWeaknessHeatmap(filters: {
       deckTitle: string;
       cards: Map<
         string,
-        { cardId: string; cardPublicId: string; front: string; grades: number[] }
+        { cardId: string; cardPublicId: string; front: string; cardType: string; grades: number[] }
       >;
     }
   >();
@@ -107,6 +107,7 @@ export async function getConceptWeaknessHeatmap(filters: {
         cardId: e.card.id,
         cardPublicId: e.card.publicId,
         front: e.card.front,
+        cardType: e.card.cardType,
         grades: [],
       });
     }
@@ -127,6 +128,7 @@ export async function getConceptWeaknessHeatmap(filters: {
       cardResults.push({
         cardId: card.cardPublicId,
         front: card.front.substring(0, 120),
+        cardType: card.cardType,
         totalReviews: dist.total,
         pctAgain: dist.total > 0 ? Math.round((dist.again / dist.total) * 100) : 0,
         pctHard: dist.total > 0 ? Math.round((dist.hard / dist.total) * 100) : 0,
@@ -177,7 +179,7 @@ export async function getForgettabilityIndex(filters: {
   const allEvents = await prisma.reviewEvent.findMany({
     where,
     include: {
-      card: { select: { publicId: true, front: true } },
+      card: { select: { publicId: true, front: true, cardType: true } },
       deck: { select: { publicId: true, title: true } },
     },
     orderBy: { createdAt: "asc" },
@@ -189,6 +191,7 @@ export async function getForgettabilityIndex(filters: {
     {
       cardPublicId: string;
       front: string;
+      cardType: string;
       deckPublicId: string;
       deckTitle: string;
       totalGoodEasy: number;
@@ -201,6 +204,7 @@ export async function getForgettabilityIndex(filters: {
       cardMap.set(e.cardId, {
         cardPublicId: e.card.publicId,
         front: e.card.front,
+        cardType: e.card.cardType,
         deckPublicId: e.deck.publicId,
         deckTitle: e.deck.title,
         totalGoodEasy: 0,
@@ -229,6 +233,7 @@ export async function getForgettabilityIndex(filters: {
     result.push({
       cardId: card.cardPublicId,
       front: card.front.substring(0, 120),
+      cardType: card.cardType,
       deckId: card.deckPublicId,
       deckTitle: card.deckTitle,
       forgettabilityIndex: fi,
@@ -316,7 +321,7 @@ export async function getRecallLatency(filters: {
   const events = await prisma.reviewEvent.findMany({
     where,
     include: {
-      card: { select: { publicId: true, front: true } },
+      card: { select: { publicId: true, front: true, cardType: true } },
       deck: { select: { publicId: true, title: true } },
     },
   });
@@ -327,6 +332,7 @@ export async function getRecallLatency(filters: {
     {
       cardPublicId: string;
       front: string;
+      cardType: string;
       deckPublicId: string;
       deckTitle: string;
       latencies: number[];
@@ -339,6 +345,7 @@ export async function getRecallLatency(filters: {
       cardMap.set(e.cardId, {
         cardPublicId: e.card.publicId,
         front: e.card.front,
+        cardType: e.card.cardType,
         deckPublicId: e.deck.publicId,
         deckTitle: e.deck.title,
         latencies: [],
@@ -358,6 +365,7 @@ export async function getRecallLatency(filters: {
     result.push({
       cardId: card.cardPublicId,
       front: card.front.substring(0, 120),
+      cardType: card.cardType,
       deckId: card.deckPublicId,
       deckTitle: card.deckTitle,
       avgLatencyMs: avg,
@@ -384,7 +392,7 @@ export async function getAttemptsToMastery(filters: {
   const progresses = await prisma.cardProgress.findMany({
     where,
     include: {
-      card: { select: { publicId: true, front: true, deck: { select: { publicId: true, title: true } } } },
+      card: { select: { publicId: true, front: true, cardType: true, deck: { select: { publicId: true, title: true } } } },
     },
   });
 
@@ -393,6 +401,7 @@ export async function getAttemptsToMastery(filters: {
     return {
       cardId: p.card.publicId,
       front: p.card.front.substring(0, 120),
+      cardType: p.card.cardType,
       deckId: p.card.deck.publicId,
       deckTitle: p.card.deck.title,
       totalReviews: p.totalReviews,
@@ -482,7 +491,7 @@ export async function getCardQualityScores(filters: {
   const events = await prisma.reviewEvent.findMany({
     where,
     include: {
-      card: { select: { publicId: true, front: true } },
+      card: { select: { publicId: true, front: true, cardType: true } },
       deck: { select: { publicId: true, title: true } },
     },
   });
@@ -493,6 +502,7 @@ export async function getCardQualityScores(filters: {
     {
       cardPublicId: string;
       front: string;
+      cardType: string;
       deckPublicId: string;
       deckTitle: string;
       grades: number[];
@@ -505,6 +515,7 @@ export async function getCardQualityScores(filters: {
       cardMap.set(e.cardId, {
         cardPublicId: e.card.publicId,
         front: e.card.front,
+        cardType: e.card.cardType,
         deckPublicId: e.deck.publicId,
         deckTitle: e.deck.title,
         grades: [],
@@ -552,6 +563,7 @@ export async function getCardQualityScores(filters: {
     result.push({
       cardId: card.cardPublicId,
       front: card.front.substring(0, 120),
+      cardType: card.cardType,
       deckId: card.deckPublicId,
       deckTitle: card.deckTitle,
       qualityScore,

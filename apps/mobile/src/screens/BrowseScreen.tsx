@@ -7,7 +7,6 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList, TabParamList } from "../App";
 import { MenuModal } from "../components/MenuModal";
 import { api } from "../api";
-import Svg, { Circle } from "react-native-svg";
 import { Menu } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
@@ -17,26 +16,6 @@ type Props = CompositeScreenProps<BottomTabScreenProps<TabParamList, "Browse">, 
 type Deck = { id: string; title: string; description?: string | null; tierRequired: "FREE" | "STARTER" | "PRO"; isPublicCatalog: boolean; cardCount?: number };
 
 const courses = COURSES_WITH_ALL;
-
-function StreakCircle({ current, total, size, fontSize }: { current: number; total: number; size: number; fontSize: number }) {
-  const { colors } = useTheme();
-  const sw = 3.5;
-  const r = (size - sw) / 2;
-  const circ = r * 2 * Math.PI;
-  const progress = Math.min(current / Math.max(total, 1), 1) * circ;
-  return (
-    <View style={{ alignItems: "center", justifyContent: "center" }}>
-      <Svg width={size} height={size}>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.border} strokeWidth={sw} fill="transparent" />
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={colors.accent} strokeWidth={sw} fill="transparent" strokeDasharray={`${progress} ${circ}`} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-      </Svg>
-      <View style={{ position: "absolute", alignItems: "center" }}>
-        <Text style={{ fontSize: fontSize * 1.2, fontWeight: "800", color: colors.accent }}>{current}</Text>
-        <Text style={{ fontSize: fontSize * 0.6, fontWeight: "600", color: colors.textMuted, marginTop: -2 }}>day</Text>
-      </View>
-    </View>
-  );
-}
 
 export function BrowseScreen({ navigation }: Props) {
   const { typography: t, scale, contentMaxWidth, horizontalPadding, gridColumns } = useResponsive();
@@ -49,20 +28,15 @@ export function BrowseScreen({ navigation }: Props) {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [streakData, setStreakData] = useState({ currentStreak: 0, totalDays: 7 });
   const [addingDeck, setAddingDeck] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-
-  async function loadStreakData() {
-    try { const d = await api.getStreak(); setStreakData({ currentStreak: d.currentStreak || 0, totalDays: d.totalDays || 7 }); } catch { /* defaults */ }
-  }
 
   async function loadDecks() {
     try { setLoading(true); setLoadError(false); setDecks(await api.catalogDecks()); } catch { setDecks([]); setLoadError(true); } finally { setLoading(false); }
   }
 
-  useEffect(() => { loadStreakData(); loadDecks(); }, []);
-  useEffect(() => { const u = navigation.addListener("focus", () => { loadStreakData(); loadDecks(); }); return u; }, [navigation]);
+  useEffect(() => { loadDecks(); }, []);
+  useEffect(() => { const u = navigation.addListener("focus", () => { loadDecks(); }); return u; }, [navigation]);
 
   const filtered = decks.filter((d) => d.title.toLowerCase().includes(searchQuery.toLowerCase()) && (selectedCourse === "All Courses" || d.title.toLowerCase().includes(selectedCourse.toLowerCase())));
 
@@ -144,7 +118,6 @@ export function BrowseScreen({ navigation }: Props) {
           </TouchableOpacity>
           <Text style={{ fontSize: t.logoText, fontWeight: "800", color: colors.accent, letterSpacing: 0.5 }}>Memorix</Text>
         </View>
-        <StreakCircle current={streakData.currentStreak} total={streakData.totalDays} size={44} fontSize={t.small} />
       </View>
 
       {/* Course Filter Pills */}

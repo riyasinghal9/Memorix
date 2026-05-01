@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api, setToken } from "../api";
 import type { RootStackParamList } from "../App";
-import { Mail, Lock, Eye, EyeOff, ArrowRight, User } from "lucide-react-native";
+import { Mail, Lock, Eye, EyeOff, ArrowRight, User, Sparkles, Check } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
@@ -155,7 +155,7 @@ export function LoginScreen({ navigation }: Props) {
             <View>
               <View style={s.brandRow}>
                 <View style={[s.brandIcon, { backgroundColor: colors.accent + "18" }]}>
-                  <Text style={{ fontSize: 18, color: colors.accent }}>✦</Text>
+                  <Sparkles size={18} color={colors.accent} />
                 </View>
                 <Text style={{ fontSize: typography.label, fontWeight: "700", color: colors.accent, letterSpacing: 2, textTransform: "uppercase" }}>
                   Memorix
@@ -255,7 +255,7 @@ export function LoginScreen({ navigation }: Props) {
                 {mode === "forgot" && forgotSent ? (
                   <View style={{ marginTop: scale(40), alignItems: "center", gap: scale(20) }}>
                     <View style={[s.successCircle, { backgroundColor: colors.success + "15" }]}>
-                      <Text style={{ fontSize: 36, color: colors.success }}>✓</Text>
+                      <Check size={36} color={colors.success} strokeWidth={2.5} />
                     </View>
                     <Text style={{ fontSize: typography.heading, color: colors.success, fontWeight: "700" }}>Reset link sent!</Text>
                     <Text style={{ fontSize: typography.body, color: colors.textMuted }}>Check your email inbox</Text>

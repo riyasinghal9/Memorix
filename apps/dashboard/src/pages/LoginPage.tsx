@@ -27,38 +27,55 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className="login-container">
-      <form className="login-card" onSubmit={handleSubmit}>
-        <div className="login-title">Memorix</div>
-        <div className="login-subtitle">Teacher Dashboard Login</div>
-
-        <div className="form-group">
-          <label>Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            required
-          />
+      {/* Left branding panel */}
+      <div className="login-brand">
+        <div className="login-brand-inner">
+          <div className="login-logo">M</div>
+          <div className="login-brand-title">Memorix</div>
+          <div className="login-brand-tagline">Content Creation &amp; Governance Dashboard</div>
+          <div className="login-brand-features">
+            <div className="login-feature"><span className="login-feature-icon">📚</span> Create &amp; manage flashcard decks</div>
+            <div className="login-feature"><span className="login-feature-icon">✅</span> Review &amp; approve content</div>
+            <div className="login-feature"><span className="login-feature-icon">📊</span> Track pipeline analytics</div>
+          </div>
         </div>
+      </div>
 
-        <div className="form-group">
-          <label>Password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            required
-          />
-        </div>
+      {/* Right login panel */}
+      <div className="login-form-panel">
+        <form className="login-card" onSubmit={handleSubmit}>
+          <div className="login-title">Welcome back</div>
+          <div className="login-subtitle">Sign in to your dashboard</div>
 
-        {error && <div className="error-text">{error}</div>}
+          <div className="form-group">
+            <label>Email</label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              required
+            />
+          </div>
 
-        <button className="btn" type="submit" disabled={loading} style={{ marginTop: 16 }}>
-          {loading ? "Signing in…" : "Sign In"}
-        </button>
-      </form>
+          <div className="form-group">
+            <label>Password</label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
+            />
+          </div>
+
+          {error && <div className="error-text">{error}</div>}
+
+          <button className="btn" type="submit" disabled={loading} style={{ marginTop: 16 }}>
+            {loading ? "Signing in…" : "Sign In"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }

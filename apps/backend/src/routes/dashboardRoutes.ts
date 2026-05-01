@@ -19,6 +19,7 @@ import {
   getEngagementMetrics,
   getCohortComparison,
 } from "../services/dashboardAnalytics.js";
+import { prisma } from "../prisma.js";
 
 const dateFilterSchema = z.object({
   deckId: z.string().optional(),
@@ -37,6 +38,15 @@ function parseDateFilters(query: any) {
 
 export async function dashboardRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+
+  // ── Deck list for filters ─────────────────────────────────────────
+  app.get("/dashboard/decks", async () => {
+    const decks = await prisma.deck.findMany({
+      select: { publicId: true, title: true },
+      orderBy: { title: "asc" },
+    });
+    return decks.map((d) => ({ id: d.publicId, title: d.title }));
+  });
 
   // ── Page 1: Dashboard Overview ────────────────────────────────────
   app.get("/dashboard/overview", async () => {

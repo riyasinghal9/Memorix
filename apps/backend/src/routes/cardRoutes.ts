@@ -14,16 +14,45 @@ async function uniqueCardPublicId(): Promise<string> {
   return generatePublicId(8);
 }
 
+// ── SOP Constants ──────────────────────────────────────────────────
+const QUESTION_MAX_CHARS = 500;
+const ANSWER_MAX_CHARS = 1000;
+const EXPLANATION_MAX_CHARS = 500;
+const MULTI_LINE_QUESTION_LIMIT = 3; // max line breaks in a question
+
+/** Validate SOP rules and return an array of violation messages. */
+function validateSOP(front: string, back: string, explanation?: string | null): string[] {
+  const violations: string[] = [];
+  if (front.length > QUESTION_MAX_CHARS)
+    violations.push(`Question exceeds ${QUESTION_MAX_CHARS} character limit (${front.length}).`);
+  if (back.length > ANSWER_MAX_CHARS)
+    violations.push(`Answer exceeds ${ANSWER_MAX_CHARS} character limit (${back.length}).`);
+  if (explanation && explanation.length > EXPLANATION_MAX_CHARS)
+    violations.push(`Explanation exceeds ${EXPLANATION_MAX_CHARS} character limit (${explanation.length}).`);
+  const lineBreaks = (front.match(/\n/g) || []).length;
+  if (lineBreaks >= MULTI_LINE_QUESTION_LIMIT)
+    violations.push(`Question has too many line breaks (${lineBreaks}). Max ${MULTI_LINE_QUESTION_LIMIT - 1} allowed.`);
+  // No arbitrary HTML/styling in plain text fields
+  if (/<[^>]+>/.test(front) || /<[^>]+>/.test(back))
+    violations.push("HTML tags are not allowed in question or answer fields.");
+  return violations;
+}
+
 const createCardSchema = z.object({
   deckId: z.string().min(1),
-  front: z.string().min(1),
-  back: z.string().min(1),
+  front: z.string().min(1).max(QUESTION_MAX_CHARS),
+  back: z.string().min(1).max(ANSWER_MAX_CHARS),
+  explanation: z.string().max(EXPLANATION_MAX_CHARS).optional().nullable(),
+  difficulty: z.number().int().min(0).max(4).optional().default(0),
   imageUrl: z.string().url().optional().nullable(),
   audioUrl: z.string().url().optional().nullable(),
   cardType: z.enum(["basic", "cloze"]).optional().default("basic"),
   category: z.enum(["factual", "conceptual"]).optional().default("factual"),
   clozeText: z.string().optional().nullable(),
   personalNote: z.string().optional().nullable(),
+  subjectId: z.string().optional().nullable(),
+  topicId: z.string().optional().nullable(),
+  subtopicId: z.string().optional().nullable(),
 });
 
 export async function cardRoutes(app: FastifyInstance) {
@@ -69,6 +98,12 @@ export async function cardRoutes(app: FastifyInstance) {
     const deck = await prisma.deck.findFirst({ where: { publicId: body.deckId, ownerUserId: userId } });
     if (!deck) return reply.code(403).send({ message: "You can only add cards to your own decks" });
 
+    // ── SOP enforcement ─────────────────────────────────────────────
+    const sopErrors = validateSOP(body.front, body.back, body.explanation);
+    if (sopErrors.length > 0) {
+      return reply.code(400).send({ message: "SOP violations detected", violations: sopErrors });
+    }
+
     // For cloze cards, validate clozeText and auto-generate front/back if needed
     let front = body.front;
     let back = body.back;
@@ -97,12 +132,17 @@ export async function cardRoutes(app: FastifyInstance) {
         deckId: deck.id,
         front,
         back,
+        explanation: body.explanation ?? null,
+        difficulty: body.difficulty ?? 0,
         imageUrl: body.imageUrl ?? null,
         audioUrl: body.audioUrl ?? null,
         cardType: body.cardType || "basic",
         category: body.category || "factual",
         clozeText,
         personalNote: body.personalNote ?? null,
+        subjectId: body.subjectId ?? null,
+        topicId: body.topicId ?? null,
+        subtopicId: body.subtopicId ?? null,
       },
     });
     
@@ -111,11 +151,16 @@ export async function cardRoutes(app: FastifyInstance) {
 
   // Update a card
   const updateCardSchema = z.object({
-    front: z.string().min(1).optional(),
-    back: z.string().min(1).optional(),
+    front: z.string().min(1).max(QUESTION_MAX_CHARS).optional(),
+    back: z.string().min(1).max(ANSWER_MAX_CHARS).optional(),
+    explanation: z.string().max(EXPLANATION_MAX_CHARS).optional().nullable(),
+    difficulty: z.number().int().min(0).max(4).optional(),
     category: z.enum(["factual", "conceptual"]).optional(),
     clozeText: z.string().optional().nullable(),
     personalNote: z.string().optional().nullable(),
+    subjectId: z.string().optional().nullable(),
+    topicId: z.string().optional().nullable(),
+    subtopicId: z.string().optional().nullable(),
   });
 
   app.put<{ Params: { cardId: string } }>("/cards/:cardId", async (req, reply) => {
@@ -131,13 +176,28 @@ export async function cardRoutes(app: FastifyInstance) {
     if (card.deck.ownerUserId !== userId)
       return reply.status(403).send({ message: "You can only edit your own cards" });
 
-    // Snapshot current version before updating
+    // Block editing approved cards (immutable base layer)
+    if ((card as any).cardStatus === "APPROVED") {
+      return reply.status(403).send({ message: "Approved cards are immutable. Create a new version instead." });
+    }
+
+    // SOP enforcement on updated content
+    const newFront = body.front ?? card.front;
+    const newBack = body.back ?? card.back;
+    const newExplanation = body.explanation !== undefined ? body.explanation : (card as any).explanation;
+    const sopErrors = validateSOP(newFront, newBack, newExplanation);
+    if (sopErrors.length > 0) {
+      return reply.code(400).send({ message: "SOP violations detected", violations: sopErrors });
+    }
+
+    // Snapshot current version before updating (with editedBy)
     await prisma.cardVersion.create({
       data: {
         cardId: card.id,
         front: card.front,
         back: card.back,
         clozeText: card.clozeText ?? null,
+        editedBy: userId,
       },
     });
 
@@ -146,9 +206,14 @@ export async function cardRoutes(app: FastifyInstance) {
       data: {
         ...(body.front !== undefined && { front: body.front }),
         ...(body.back !== undefined && { back: body.back }),
+        ...(body.explanation !== undefined && { explanation: body.explanation }),
+        ...(body.difficulty !== undefined && { difficulty: body.difficulty }),
         ...(body.category !== undefined && { category: body.category }),
         ...(body.clozeText !== undefined && { clozeText: body.clozeText }),
         ...(body.personalNote !== undefined && { personalNote: body.personalNote }),
+        ...(body.subjectId !== undefined && { subjectId: body.subjectId }),
+        ...(body.topicId !== undefined && { topicId: body.topicId }),
+        ...(body.subtopicId !== undefined && { subtopicId: body.subtopicId }),
       },
     });
 
@@ -288,5 +353,50 @@ export async function cardRoutes(app: FastifyInstance) {
       deckId: c.deck.publicId,
       deckTitle: c.deck.title,
     }));
+  });
+
+  // ── Duplicate Detection ───────────────────────────────────────────
+  // Keyword-based matching: "Similar question exists in Deck X"
+  app.get("/cards/duplicates", async (req) => {
+    const { question } = req.query as { question?: string };
+    if (!question || question.trim().length < 5) return [];
+
+    // Extract meaningful keywords (3+ chars, skip stop words)
+    const STOP_WORDS = new Set(["the", "and", "for", "are", "but", "not", "you", "all", "can", "had", "her", "was", "one", "our", "out", "has", "his", "how", "its", "may", "new", "now", "old", "see", "way", "who", "did", "get", "let", "say", "she", "too", "use", "what", "which", "with", "from", "this", "that", "they", "been", "have", "into", "will", "most", "then", "them"]);
+    const keywords = question
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter((w) => w.length >= 3 && !STOP_WORDS.has(w));
+
+    if (keywords.length === 0) return [];
+
+    // Search for cards matching any of the keywords
+    const orConditions = keywords.slice(0, 5).map((kw) => ({
+      front: { contains: kw },
+    }));
+
+    const matches = await prisma.card.findMany({
+      where: { OR: orConditions },
+      include: { deck: { select: { publicId: true, title: true } } },
+      take: 10,
+      orderBy: { updatedAt: "desc" },
+    });
+
+    // Score by how many keywords match
+    return matches
+      .map((c) => {
+        const lowerFront = c.front.toLowerCase();
+        const matchCount = keywords.filter((kw) => lowerFront.includes(kw)).length;
+        return {
+          id: c.publicId,
+          front: c.front,
+          deckId: c.deck.publicId,
+          deckTitle: c.deck.title,
+          matchScore: Math.round((matchCount / keywords.length) * 100),
+        };
+      })
+      .filter((m) => m.matchScore >= 40)
+      .sort((a, b) => b.matchScore - a.matchScore);
   });
 }

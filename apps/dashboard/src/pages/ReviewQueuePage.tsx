@@ -10,13 +10,24 @@ const REJECTION_TAGS = [
   "CLINICAL_INACCURACY",
 ];
 
-const CHECKLIST_ITEMS = [
-  "Single concept only",
-  "Clear question framing",
-  "Complete answer provided",
-  "SOP format maintained",
-  "Clinically accurate",
-];
+const CHECKLIST_KEYS = [
+  "singleConcept",
+  "clearFraming",
+  "completeAnswer",
+  "sopMaintained",
+  "clinicallyAccurate",
+] as const;
+
+const CHECKLIST_LABELS: Record<string, string> = {
+  singleConcept: "Single concept only",
+  clearFraming: "Clear question framing",
+  completeAnswer: "Complete answer provided",
+  sopMaintained: "SOP format maintained",
+  clinicallyAccurate: "Clinically accurate",
+};
+
+type ChecklistState = Record<string, boolean>;
+const EMPTY_CHECKLIST: ChecklistState = Object.fromEntries(CHECKLIST_KEYS.map((k) => [k, false]));
 
 type QueueDeck = {
   id: string;
@@ -85,8 +96,25 @@ export function ReviewQueuePage() {
   const [cards, setCards] = useState<ReviewCard[]>([]);
   const [cardsLoading, setCardsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [checklist, setChecklist] = useState<boolean[]>(Array(CHECKLIST_ITEMS.length).fill(false));
+  const [checklist, setChecklist] = useState<ChecklistState>({ ...EMPTY_CHECKLIST });
+
+  async function updateChecklist(key: string, value: boolean) {
+    const next = { ...checklist, [key]: value };
+    setChecklist(next);
+    if (selectedDeck) {
+      try {
+        await api.saveChecklist(selectedDeck.id, next as any);
+      } catch { /* best-effort persist */ }
+    }
+  }
+
   const [rejectPopoverFor, setRejectPopoverFor] = useState<string | null>(null);
+  const [showRejectMenu, setShowRejectMenu] = useState(false);
+  const [dupResults, setDupResults] = useState<Record<string, any[]>>({});
+  const [dupLoading, setDupLoading] = useState<string | null>(null);
+  const [bulkLoading, setBulkLoading] = useState(false);
+  const [versionResults, setVersionResults] = useState<Record<string, any[]>>({});
+  const [versionLoading, setVersionLoading] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [deckActionLoading, setDeckActionLoading] = useState(false);
   const [error, setError] = useState("");
@@ -109,9 +137,22 @@ export function ReviewQueuePage() {
 
   async function selectDeck(deck: QueueDeck) {
     setSelectedDeck(deck);
-    setChecklist(Array(CHECKLIST_ITEMS.length).fill(false));
     setRejectPopoverFor(null);
+    setShowRejectMenu(false);
     setError("");
+    // Load checklist from server
+    try {
+      const cl = await api.getChecklist(deck.id);
+      setChecklist({
+        singleConcept: cl.singleConcept ?? false,
+        clearFraming: cl.clearFraming ?? false,
+        completeAnswer: cl.completeAnswer ?? false,
+        sopMaintained: cl.sopMaintained ?? false,
+        clinicallyAccurate: cl.clinicallyAccurate ?? false,
+      });
+    } catch {
+      setChecklist({ ...EMPTY_CHECKLIST });
+    }
     setCardsLoading(true);
     try {
       const c = await api.contentDeckCards(deck.id);
@@ -150,6 +191,44 @@ export function ReviewQueuePage() {
     }
   }
 
+  async function handleCheckDuplicates(cardId: string, question: string) {
+    if (dupResults[cardId]) { setDupResults((p) => { const n = { ...p }; delete n[cardId]; return n; }); return; }
+    setDupLoading(cardId);
+    try {
+      const matches = await api.checkDuplicates(question);
+      setDupResults((p) => ({ ...p, [cardId]: matches }));
+    } catch { /* ignore */ } finally { setDupLoading(null); }
+  }
+
+  async function handleBulkApprove() {
+    const pending = cards.filter((c) => c.cardStatus === "DRAFT");
+    if (pending.length === 0) return;
+    setBulkLoading(true);
+    setError("");
+    try {
+      for (const card of pending) {
+        await api.approveCard(card.id);
+      }
+      setCards((prev) => prev.map((c) => c.cardStatus === "DRAFT" ? { ...c, cardStatus: "APPROVED" } : c));
+    } catch (e: any) {
+      setError(e.message);
+      // Reload to get correct state after partial success
+      if (selectedDeck) {
+        const c = await api.contentDeckCards(selectedDeck.id);
+        setCards(c);
+      }
+    } finally { setBulkLoading(false); }
+  }
+
+  async function handleViewVersions(cardId: string) {
+    if (versionResults[cardId]) { setVersionResults((p) => { const n = { ...p }; delete n[cardId]; return n; }); return; }
+    setVersionLoading(cardId);
+    try {
+      const versions = await api.cardVersions(cardId);
+      setVersionResults((p) => ({ ...p, [cardId]: versions }));
+    } catch { /* ignore */ } finally { setVersionLoading(null); }
+  }
+
   async function handleApproveDeck() {
     if (!selectedDeck) return;
     setDeckActionLoading(true);
@@ -185,7 +264,7 @@ export function ReviewQueuePage() {
   const approvedCount = cards.filter((c) => c.cardStatus === "APPROVED").length;
   const rejectedCount = cards.filter((c) => c.cardStatus === "REJECTED").length;
   const pendingCount = cards.filter((c) => c.cardStatus === "DRAFT").length;
-  const checklistComplete = checklist.every(Boolean);
+  const checklistComplete = CHECKLIST_KEYS.every((k) => checklist[k]);
 
   return (
     <div>
@@ -257,26 +336,53 @@ export function ReviewQueuePage() {
                 <div style={{ display: "flex", gap: 10 }}>
                   <button
                     onClick={handleApproveDeck}
-                    disabled={deckActionLoading}
-                    style={btnGreen}
+                    disabled={deckActionLoading || !checklistComplete}
+                    style={{ ...btnGreen, ...(!checklistComplete ? { opacity: 0.5, cursor: "not-allowed" } : {}) }}
+                    title={!checklistComplete ? "Complete all checklist items first" : ""}
                   >
                     {deckActionLoading ? "..." : "Approve Deck"}
                   </button>
-                  <button
-                    onClick={() => handleRejectDeck("SOP_VIOLATION")}
-                    disabled={deckActionLoading}
-                    style={btnRed}
-                  >
-                    Reject Deck
-                  </button>
+                  <div style={{ position: "relative" }}>
+                    <button
+                      onClick={() => setShowRejectMenu((p) => !p)}
+                      disabled={deckActionLoading}
+                      style={btnRed}
+                    >
+                      Reject Deck ▾
+                    </button>
+                    {showRejectMenu && (
+                      <div style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", background: "var(--card)", border: "1px solid var(--border)", borderRadius: 8, boxShadow: "0 4px 12px rgba(0,0,0,.15)", zIndex: 20, minWidth: 220, padding: "6px 0" }}>
+                        {REJECTION_TAGS.map((tag) => (
+                          <button
+                            key={tag}
+                            onClick={() => { setShowRejectMenu(false); handleRejectDeck(tag); }}
+                            style={{ display: "block", width: "100%", textAlign: "left", padding: "8px 14px", background: "none", border: "none", color: "var(--text)", fontSize: 13, cursor: "pointer" }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--bg)")}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+                          >
+                            {tag.replace(/_/g, " ")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Card stats */}
-              <div style={{ display: "flex", gap: 16, marginTop: 16, flexWrap: "wrap" }}>
+              {/* Card stats + bulk actions */}
+              <div style={{ display: "flex", gap: 16, marginTop: 16, flexWrap: "wrap", alignItems: "center" }}>
                 <div style={statPill("#22c55e")}>✓ {approvedCount} approved</div>
                 <div style={statPill("#ef4444")}>✗ {rejectedCount} rejected</div>
                 <div style={statPill("#6366f1")}>◷ {pendingCount} pending</div>
+                {pendingCount > 0 && (
+                  <button
+                    onClick={handleBulkApprove}
+                    disabled={!!bulkLoading}
+                    style={{ ...btnSmallSecondary, marginLeft: "auto", fontSize: 12 }}
+                  >
+                    {bulkLoading ? "Approving..." : `Approve All ${pendingCount} Pending`}
+                  </button>
+                )}
               </div>
 
               {/* Quick checklist */}
@@ -285,14 +391,14 @@ export function ReviewQueuePage() {
                   Review Checklist
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
-                  {CHECKLIST_ITEMS.map((item, i) => (
-                    <label key={i} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}>
+                  {CHECKLIST_KEYS.map((key) => (
+                    <label key={key} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, cursor: "pointer" }}>
                       <input
                         type="checkbox"
-                        checked={checklist[i]}
-                        onChange={() => setChecklist((prev) => prev.map((v, j) => j === i ? !v : v))}
+                        checked={checklist[key] ?? false}
+                        onChange={() => updateChecklist(key, !checklist[key])}
                       />
-                      {item}
+                      {CHECKLIST_LABELS[key]}
                     </label>
                   ))}
                 </div>
@@ -343,7 +449,64 @@ export function ReviewQueuePage() {
                               Rejected: {card.rejectionTag.replace(/_/g, " ")}
                             </span>
                           )}
+                          <button
+                            onClick={() => handleCheckDuplicates(card.id, card.front)}
+                            disabled={dupLoading === card.id}
+                            style={{ ...btnSmallSecondary, fontSize: 11, padding: "2px 8px" }}
+                          >
+                            {dupLoading === card.id ? "..." : dupResults[card.id] ? "Hide Dupes" : "Check Dupes"}
+                          </button>
+                          <button
+                            onClick={() => handleViewVersions(card.id)}
+                            disabled={versionLoading === card.id}
+                            style={{ ...btnSmallSecondary, fontSize: 11, padding: "2px 8px" }}
+                          >
+                            {versionLoading === card.id ? "..." : versionResults[card.id] ? "Hide History" : "History"}
+                          </button>
                         </div>
+                        {dupResults[card.id] && (
+                          <div style={{ marginTop: 8, padding: "8px 10px", background: "var(--bg)", borderRadius: 6, fontSize: 12 }}>
+                            {dupResults[card.id].length === 0 ? (
+                              <span style={{ color: "var(--green)" }}>No duplicates found ✓</span>
+                            ) : (
+                              <>
+                                <div style={{ fontWeight: 600, color: "var(--yellow)", marginBottom: 6 }}>
+                                  {dupResults[card.id].length} potential duplicate{dupResults[card.id].length > 1 ? "s" : ""}:
+                                </div>
+                                {dupResults[card.id].map((d: any, i: number) => (
+                                  <div key={i} style={{ marginBottom: 4, color: "var(--text-secondary)" }}>
+                                    • {d.front.slice(0, 80)}{d.front.length > 80 ? "…" : ""}{" "}
+                                    <span style={{ color: "var(--text-tertiary)" }}>({d.matchScore}% match · {d.deckTitle})</span>
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {versionResults[card.id] && (
+                          <div style={{ marginTop: 8, padding: "8px 10px", background: "var(--bg)", borderRadius: 6, fontSize: 12 }}>
+                            {versionResults[card.id].length === 0 ? (
+                              <span style={{ color: "var(--text-secondary)" }}>No edit history</span>
+                            ) : (
+                              <>
+                                <div style={{ fontWeight: 600, color: "var(--blue)", marginBottom: 6 }}>
+                                  {versionResults[card.id].length} version{versionResults[card.id].length > 1 ? "s" : ""}:
+                                </div>
+                                {versionResults[card.id].map((v: any, i: number) => (
+                                  <div key={i} style={{ marginBottom: 6, paddingBottom: 6, borderBottom: i < versionResults[card.id].length - 1 ? "1px solid var(--border)" : "none" }}>
+                                    <div style={{ color: "var(--text-secondary)" }}>
+                                      <strong>Q:</strong> {v.front?.slice(0, 60)}{(v.front?.length ?? 0) > 60 ? "…" : ""}
+                                    </div>
+                                    <div style={{ color: "var(--text-tertiary)", fontSize: 11, marginTop: 2 }}>
+                                      {new Date(v.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}
+                                      {v.editedBy && ` · by ${v.editedBy}`}
+                                    </div>
+                                  </div>
+                                ))}
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       {/* Actions */}

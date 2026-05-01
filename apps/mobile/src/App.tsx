@@ -5,7 +5,6 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { View, Text, Platform, StyleSheet } from "react-native";
 import { Bookmark, Home, Search, Layers, PlusCircle } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { SplashScreen } from "./screens/SplashScreen";
 import { LoginScreen } from "./screens/LoginScreen";
 import { HomeScreen } from "./screens/HomeScreen";
@@ -72,14 +71,9 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
 
   if (focused) {
     return (
-      <LinearGradient
-        colors={[colors.accent, colors.accentGradientEnd]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={tabStyles.activeIconBg}
-      >
+      <View style={[tabStyles.activeIconBg, { backgroundColor: colors.accent }]}>
         {icon}
-      </LinearGradient>
+      </View>
     );
   }
 

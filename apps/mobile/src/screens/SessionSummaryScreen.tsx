@@ -3,8 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
-import { LinearGradient } from "expo-linear-gradient";
-import Svg, { Path } from "react-native-svg";
+import { X, Check, BarChart2, Clock, Timer } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 
@@ -52,29 +51,6 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
 
   const accuracyColor = summary.accuracy >= 80 ? colors.gradeGood : summary.accuracy >= 60 ? colors.gradeHard : colors.gradeAgain;
 
-  // Semi-arc gauge helpers
-  const arcRadius = 90;
-  const arcStroke = 12;
-  const arcCenter = arcRadius + arcStroke;
-  const svgW = (arcRadius + arcStroke) * 2;
-  const svgH = arcRadius + arcStroke + 20;
-  const pct = Math.min(summary.accuracy, 100) / 100;
-
-  const describeArc = (startAngle: number, endAngle: number) => {
-    const toRad = (deg: number) => (deg * Math.PI) / 180;
-    const x1 = arcCenter + arcRadius * Math.cos(toRad(startAngle));
-    const y1 = arcCenter + arcRadius * Math.sin(toRad(startAngle));
-    const x2 = arcCenter + arcRadius * Math.cos(toRad(endAngle));
-    const y2 = arcCenter + arcRadius * Math.sin(toRad(endAngle));
-    const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-    return `M ${x1} ${y1} A ${arcRadius} ${arcRadius} 0 ${largeArc} 1 ${x2} ${y2}`;
-  };
-
-  // Arc goes from 180° (left) to 0° (right) — a top semi-circle
-  const bgArcPath = describeArc(180, 360);
-  const filledEnd = 180 + pct * 180;
-  const filledArcPath = pct > 0 ? describeArc(180, filledEnd) : "";
-
   const knownCards = summary.grades.good + summary.grades.easy;
   const unknownCards = summary.grades.again + summary.grades.hard;
 
@@ -84,60 +60,37 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
         {/* Header */}
         <View style={s.headerSection}>
           <Text style={{ fontSize: t.pageTitle + 4, fontWeight: "800", color: colors.text, letterSpacing: -0.5 }}>
-            Congratulations! 🎉
+            Session Complete
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 6 }}>{deckTitle}</Text>
         </View>
 
-        {/* Semi-arc gauge */}
-        <View style={s.arcContainer}>
-          <Svg width={svgW} height={svgH}>
-            <Path
-              d={bgArcPath}
-              stroke={colors.border}
-              strokeWidth={arcStroke}
-              fill="none"
-              strokeLinecap="round"
-            />
-            {pct > 0 && (
-              <Path
-                d={filledArcPath}
-                stroke={accuracyColor}
-                strokeWidth={arcStroke}
-                fill="none"
-                strokeLinecap="round"
-              />
-            )}
-          </Svg>
-          <View style={s.arcLabel}>
-            <Text style={{ fontSize: t.heroTitle + 4, fontWeight: "900", color: accuracyColor }}>
-              {summary.accuracy}%
-            </Text>
-            <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>Score</Text>
-          </View>
+        {/* Accuracy display */}
+        <View style={s.accuracyContainer}>
+          <Text style={{ fontSize: t.heroTitle + 12, fontWeight: "900", color: accuracyColor }}>
+            {summary.accuracy}%
+          </Text>
+          <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 4 }}>Accuracy</Text>
         </View>
 
-        {/* Fanned stat cards */}
-        <View style={s.fannedRow}>
-          {/* Unknown */}
-          <View style={[s.fannedCard, s.fannedLeft, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-            <Text style={{ fontSize: 28 }}>😟</Text>
+        {/* Stats row */}
+        <View style={s.statsRow}>
+          <View style={[s.statCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <X size={22} color={colors.gradeAgain} />
             <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.gradeAgain, marginTop: 6 }}>
               {unknownCards}
             </Text>
-            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Unknown</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Missed</Text>
           </View>
-          {/* Known */}
-          <View style={[s.fannedCard, s.fannedCenter, { backgroundColor: colors.bgCard, ...colors.cardShadowLg }]}>
-            <Text style={{ fontSize: 32 }}>😊</Text>
-            <Text style={{ fontSize: t.cardQuestion + 2, fontWeight: "800", color: colors.gradeGood, marginTop: 6 }}>
+          <View style={[s.statCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <Check size={22} color={colors.gradeGood} />
+            <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.gradeGood, marginTop: 6 }}>
               {knownCards}
             </Text>
-            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Known</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Correct</Text>
           </View>
-          {/* Streak / Total */}
-          <View style={[s.fannedCard, s.fannedRight, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-            <Text style={{ fontSize: 28 }}>🔥</Text>
+          <View style={[s.statCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+            <BarChart2 size={22} color={colors.warning} />
             <Text style={{ fontSize: t.cardQuestion, fontWeight: "800", color: colors.warning, marginTop: 6 }}>
               {summary.totalCards}
             </Text>
@@ -148,12 +101,12 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
         {/* Quick stats */}
         <View style={s.quickStatsRow}>
           <View style={[s.quickStat, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-            <Text style={{ fontSize: 20 }}>⏱</Text>
+            <Clock size={20} color={colors.text} />
             <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.text, marginTop: 4 }}>{summary.durationMinutes}m</Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted }}>Duration</Text>
           </View>
           <View style={[s.quickStat, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-            <Text style={{ fontSize: 20 }}>⚡</Text>
+            <Timer size={20} color={colors.text} />
             <Text style={{ fontSize: t.label, fontWeight: "700", color: colors.text, marginTop: 4 }}>
               {summary.avgResponseTime ? `${(summary.avgResponseTime / 1000).toFixed(1)}s` : "—"}
             </Text>
@@ -237,15 +190,8 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
             </Text>
           </TouchableOpacity>
         )}
-        <TouchableOpacity style={[s.doneBtn, { overflow: "hidden", ...colors.cardShadowLg }]} onPress={() => navigation.goBack()} accessibilityLabel="Continue" accessibilityRole="button">
-          <LinearGradient
-            colors={[colors.accent, colors.accentGradientEnd]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={{ paddingVertical: 18, alignItems: "center", borderRadius: 16 }}
-          >
-            <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Continue</Text>
-          </LinearGradient>
+        <TouchableOpacity style={[s.doneBtn, { backgroundColor: colors.accent }]} onPress={() => navigation.goBack()} accessibilityLabel="Continue" accessibilityRole="button">
+          <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Continue</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -257,45 +203,27 @@ const s = StyleSheet.create({
   centered: { flex: 1, justifyContent: "center", alignItems: "center", padding: 32 },
   headerSection: { alignItems: "center", paddingTop: 28, paddingBottom: 8 },
 
-  // ── Semi-arc gauge ──
-  arcContainer: {
+  // ── Accuracy display ──
+  accuracyContainer: {
     alignItems: "center",
     marginBottom: 24,
-  },
-  arcLabel: {
-    position: "absolute",
-    bottom: 16,
-    alignItems: "center",
-  },
-
-  // ── Fanned stat cards ──
-  fannedRow: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "flex-end",
-    marginBottom: 24,
-    paddingHorizontal: 16,
-    gap: -12,
-  },
-  fannedCard: {
-    alignItems: "center",
-    borderRadius: 20,
-    paddingVertical: 16,
-    paddingHorizontal: 18,
-    width: 110,
-  },
-  fannedLeft: {
-    transform: [{ rotate: "-8deg" }, { translateY: 6 }],
-    zIndex: 1,
-  },
-  fannedCenter: {
-    transform: [{ scale: 1.08 }],
-    zIndex: 3,
     paddingVertical: 20,
   },
-  fannedRight: {
-    transform: [{ rotate: "8deg" }, { translateY: 6 }],
-    zIndex: 1,
+
+  // ── Stat cards ──
+  statsRow: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 12,
+    marginBottom: 24,
+    paddingHorizontal: 16,
+  },
+  statCard: {
+    alignItems: "center",
+    borderRadius: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    flex: 1,
   },
 
   // ── Quick stats ──

@@ -58,6 +58,9 @@ export async function contentRoutes(app: FastifyInstance) {
     creatorId: z.string().optional(),
     targetCardCount: z.number().int().positive().optional(),
     deadline: z.string().optional(),
+    subjectId: z.string().optional(),
+    topicId: z.string().optional(),
+    subtopicId: z.string().optional(),
   });
 
   app.post("/content/decks", async (req, reply) => {
@@ -88,6 +91,9 @@ export async function contentRoutes(app: FastifyInstance) {
         assignedTo: ownerId,
         targetCardCount: body.targetCardCount ?? null,
         deadline: body.deadline ? new Date(body.deadline) : null,
+        subjectId: body.subjectId ?? null,
+        topicId: body.topicId ?? null,
+        subtopicId: body.subtopicId ?? null,
       } as any,
     });
 
@@ -99,7 +105,10 @@ export async function contentRoutes(app: FastifyInstance) {
     const userId = (req.user as any).sub as string;
     const { deckId } = req.params;
 
-    const deck = await prisma.deck.findFirst({ where: { publicId: deckId } });
+    const deck = await prisma.deck.findFirst({
+      where: { publicId: deckId },
+      include: { _count: { select: { cards: true } } },
+    });
     if (!deck) return reply.status(404).send({ message: "Deck not found." });
     if (deck.ownerUserId !== userId) {
       return reply.status(403).send({ message: "Only the assigned creator can submit this deck." });
@@ -108,6 +117,21 @@ export async function contentRoutes(app: FastifyInstance) {
     const status = (deck as any).status ?? "DRAFT";
     if (!["DRAFT", "REJECTED"].includes(status)) {
       return reply.status(400).send({ message: `Cannot submit deck with status: ${status}` });
+    }
+
+    // ── Batch size enforcement (min 40 cards) ─────────────────────────
+    const MIN_BATCH_SIZE = 40;
+    const MAX_BATCH_SIZE = 50;
+    const cardCount = (deck as any)._count?.cards ?? 0;
+    if (cardCount < MIN_BATCH_SIZE) {
+      return reply.status(400).send({
+        message: `Deck must have at least ${MIN_BATCH_SIZE} cards to submit. Currently has ${cardCount}.`,
+      });
+    }
+    if (cardCount > MAX_BATCH_SIZE) {
+      return reply.status(400).send({
+        message: `Deck cannot exceed ${MAX_BATCH_SIZE} cards per batch. Currently has ${cardCount}.`,
+      });
     }
 
     const updated = await prisma.deck.update({
@@ -245,11 +269,16 @@ export async function contentRoutes(app: FastifyInstance) {
       id: c.publicId,
       front: c.front,
       back: c.back,
+      explanation: c.explanation,
+      difficulty: c.difficulty,
       category: c.category,
       cardType: c.cardType,
       cardStatus: c.cardStatus ?? "DRAFT",
       rejectionTag: c.rejectionTag,
       rejectionNote: c.rejectionNote,
+      subjectId: c.subjectId,
+      topicId: c.topicId,
+      subtopicId: c.subtopicId,
     }));
   });
 
@@ -421,5 +450,111 @@ export async function contentRoutes(app: FastifyInstance) {
     });
 
     return { id: updated.id, email: updated.email, role: (updated as any).role };
+  });
+
+  // ── Review Checklist (persistent) ──────────────────────────────────
+  const checklistSchema = z.object({
+    singleConcept: z.boolean(),
+    clearFraming: z.boolean(),
+    completeAnswer: z.boolean(),
+    sopMaintained: z.boolean(),
+    clinicallyAccurate: z.boolean(),
+  });
+
+  // Get checklist for a deck
+  app.get<{ Params: { deckId: string } }>("/content/decks/:deckId/checklist", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Access denied." });
+    }
+
+    const { deckId } = req.params;
+    const deck = await prisma.deck.findFirst({ where: { publicId: deckId } });
+    if (!deck) return reply.status(404).send({ message: "Deck not found." });
+
+    const checklist = await prisma.reviewChecklist.findUnique({
+      where: { deckId_reviewerId: { deckId: deck.id, reviewerId: userId } },
+    });
+
+    return checklist ?? {
+      singleConcept: false,
+      clearFraming: false,
+      completeAnswer: false,
+      sopMaintained: false,
+      clinicallyAccurate: false,
+    };
+  });
+
+  // Upsert checklist for a deck
+  app.put<{ Params: { deckId: string } }>("/content/decks/:deckId/checklist", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Access denied." });
+    }
+
+    const { deckId } = req.params;
+    const body = checklistSchema.parse(req.body);
+    const deck = await prisma.deck.findFirst({ where: { publicId: deckId } });
+    if (!deck) return reply.status(404).send({ message: "Deck not found." });
+
+    const checklist = await prisma.reviewChecklist.upsert({
+      where: { deckId_reviewerId: { deckId: deck.id, reviewerId: userId } },
+      create: {
+        deckId: deck.id,
+        reviewerId: userId,
+        ...body,
+      },
+      update: body,
+    });
+
+    return checklist;
+  });
+
+  // ── Deck completion & deadline stats ──────────────────────────────
+  app.get("/content/stats", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role) return reply.status(403).send({ message: "User not found." });
+
+    const isReviewer = REVIEWER_ROLES.includes(role);
+    const decks = await prisma.deck.findMany({
+      where: isReviewer ? {} : { ownerUserId: userId },
+      include: { _count: { select: { cards: true } } },
+    });
+
+    const now = new Date();
+    const stats = (decks as any[]).map((d) => ({
+      id: d.publicId,
+      title: d.title,
+      status: d.status ?? "DRAFT",
+      cardCount: d._count?.cards ?? 0,
+      targetCardCount: d.targetCardCount,
+      completionPct: d.targetCardCount
+        ? Math.min(100, Math.round(((d._count?.cards ?? 0) / d.targetCardCount) * 100))
+        : null,
+      deadline: d.deadline,
+      isOverdue: d.deadline ? new Date(d.deadline) < now && !["APPROVED", "PUBLISHED"].includes(d.status ?? "") : false,
+      daysUntilDeadline: d.deadline
+        ? Math.ceil((new Date(d.deadline).getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+        : null,
+    }));
+
+    const totalDecks = stats.length;
+    const totalCards = stats.reduce((s, d) => s + d.cardCount, 0);
+    const avgCompletion = stats.filter((d) => d.completionPct !== null).length > 0
+      ? Math.round(stats.filter((d) => d.completionPct !== null).reduce((s, d) => s + (d.completionPct ?? 0), 0) / stats.filter((d) => d.completionPct !== null).length)
+      : 0;
+    const overdueDecks = stats.filter((d) => d.isOverdue).length;
+    const pendingReview = stats.filter((d) => ["SUBMITTED", "UNDER_REVIEW"].includes(d.status)).length;
+    const approvedPct = totalDecks > 0
+      ? Math.round((stats.filter((d) => ["APPROVED", "PUBLISHED"].includes(d.status)).length / totalDecks) * 100)
+      : 0;
+
+    return {
+      summary: { totalDecks, totalCards, avgCompletion, overdueDecks, pendingReview, approvedPct },
+      decks: stats,
+    };
   });
 }

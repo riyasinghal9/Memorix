@@ -1,8 +1,17 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 
 export function CardQualityPage() {
-  const { data, loading } = useFetch(() => api.cardQuality(), []);
+  const [deckId, setDeckId] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.cardQuality(Object.keys(params).length ? params : undefined), [deckId, dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading card quality data…</div>;
   if (!data || data.length === 0)
@@ -16,6 +25,8 @@ export function CardQualityPage() {
         <h1>Card Quality Scores</h1>
         <p>Detect problematic or ambiguous flashcards that may confuse students</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom={dateFrom} dateTo={dateTo} onDeckChange={setDeckId} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
 
       <div className="stats-grid">
         <div className="stat-card">
@@ -44,6 +55,7 @@ export function CardQualityPage() {
             <thead>
               <tr>
                 <th>Concept</th>
+                <th>Type</th>
                 <th>Deck</th>
                 <th>Quality Score</th>
                 <th>Error Rate</th>
@@ -57,6 +69,7 @@ export function CardQualityPage() {
               {data.map((d: any) => (
                 <tr key={d.cardId}>
                   <td style={{ maxWidth: 250, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{d.front}</td>
+                  <td><span className={`badge ${d.cardType === "cloze" ? "badge-purple" : "badge-blue"}`} style={{ fontSize: 10 }}>{d.cardType}</span></td>
                   <td>{d.deckTitle}</td>
                   <td style={{ fontWeight: 600, color: d.qualityScore >= 70 ? "var(--green)" : d.qualityScore >= 40 ? "var(--yellow)" : "var(--red)" }}>
                     {d.qualityScore}

@@ -1,10 +1,17 @@
 import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 
 export function WeaknessHeatmapPage() {
   const [deckId, setDeckId] = useState("");
-  const { data, loading } = useFetch(() => api.weaknessHeatmap(deckId ? { deckId } : undefined), [deckId]);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.weaknessHeatmap(Object.keys(params).length ? params : undefined), [deckId, dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading heatmap…</div>;
 
@@ -14,6 +21,8 @@ export function WeaknessHeatmapPage() {
         <h1>Concept Weakness Heatmap</h1>
         <p>Visualize which concepts are weak across students — red = weak, yellow = moderate, green = strong</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom={dateFrom} dateTo={dateTo} onDeckChange={setDeckId} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
 
       {!data || data.length === 0 ? (
         <div className="empty-state">

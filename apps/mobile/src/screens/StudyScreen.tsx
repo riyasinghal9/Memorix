@@ -10,8 +10,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../App";
 import { api, API_BASE_URL } from "../api";
 import { queueGrade, useOfflineSync } from "../offlineQueue";
-import { ChevronLeft, Play, Pause, Bookmark, RotateCcw, ArrowRight } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { ChevronLeft, Play, Pause, Bookmark, RotateCcw, ArrowRight, X, AlertTriangle, Check, CheckCheck, Star, Info } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 import { useShake } from "../hooks/useShake";
@@ -94,7 +93,7 @@ export function StudyScreen({ route, navigation }: Props) {
   // Animated values for Tinder card
   const translateX  = useRef(new Animated.Value(0)).current;
   const translateY  = useRef(new Animated.Value(0)).current;
-  const savedAnim   = useRef(new Animated.Value(0)).current;  // "★ Saved" flash
+  const savedAnim   = useRef(new Animated.Value(0)).current;  // "Saved" flash
   const hintAnim    = useRef(new Animated.Value(0)).current;  // hint overlay fade
 
   // Hint tracking: persisted with SecureStore across sessions
@@ -245,7 +244,7 @@ export function StudyScreen({ route, navigation }: Props) {
               isBookmarkedRef.current = false;
               setIsBookmarked(false);
             });
-            // Flash "★ Saved" badge
+            // Flash "Saved" badge
             savedAnim.setValue(1);
             Animated.timing(savedAnim, { toValue: 0, duration: 1400, useNativeDriver: true }).start();
           }
@@ -414,34 +413,25 @@ export function StudyScreen({ route, navigation }: Props) {
       <SafeAreaView style={[s.container, { backgroundColor: colors.bg }]}>
         <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
         <View style={[s.emptyContainer, { backgroundColor: colors.bg }]}>
-          {/* Decorative bg */}
-          <View style={{ position: "absolute", width: 300, height: 300, borderRadius: 150, backgroundColor: colors.success + "08", top: "20%", right: -60 }} />
-          <View style={{ position: "absolute", width: 200, height: 200, borderRadius: 100, backgroundColor: colors.purple + "06", bottom: "15%", left: -40 }} />
-          <LinearGradient
-            colors={[colors.success + "20", colors.success + "08"]}
-            style={s.doneCircle}
+          <View
+            style={[s.doneCircle, { backgroundColor: colors.success + "15" }]}
           >
-            <Text style={{ fontSize: 44, fontWeight: "700", color: colors.success }}>✓</Text>
-          </LinearGradient>
+            <Check size={44} color={colors.success} strokeWidth={3} />
+          </View>
           <Text style={[s.doneTitle, { fontSize: t.pageTitle, color: colors.text }]}>All Done!</Text>
           <Text style={[s.doneSubtitle, { fontSize: t.body, color: colors.textMuted }]}>
             You've reviewed all due cards.{"\n"}Come back later or refresh.
           </Text>
           <TouchableOpacity
-            style={[s.refreshBtn, { ...colors.cardShadowLg, overflow: "hidden" }]}
+            style={[s.refreshBtn, { backgroundColor: colors.accent }]}
             onPress={load}
             accessibilityLabel="Refresh queue"
             accessibilityRole="button"
           >
-            <LinearGradient
-              colors={[colors.accent, colors.accentGradientEnd]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 36, paddingVertical: 16, borderRadius: 16 }}
-            >
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 36, paddingVertical: 16 }}>
               <RotateCcw size={18} color="#FFF" style={{ marginRight: 8 }} />
               <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Refresh Queue</Text>
-            </LinearGradient>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={{ marginTop: 16, padding: 12 }}
@@ -479,15 +469,14 @@ export function StudyScreen({ route, navigation }: Props) {
             accessibilityLabel="Share card ID"
             accessibilityRole="button"
           >
-            <Text style={{ fontSize: 20, opacity: 0.6 }}>ⓘ</Text>
+            <Info size={18} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
         {/* Multi-color progress bar */}
         <View style={[s.progressBarContainer, { backgroundColor: colors.border }]}>
           {index > 0 && (
-            <LinearGradient
-              colors={[colors.gradeGood, colors.gradeGood]}
-              style={[s.progressBarFill, { width: `${((index) / queue.length) * 100}%` }]}
+            <View
+              style={[s.progressBarFill, { width: `${((index) / queue.length) * 100}%`, backgroundColor: colors.gradeGood }]}
             />
           )}
           {index > 0 && (
@@ -553,9 +542,9 @@ export function StudyScreen({ route, navigation }: Props) {
             );
           })()}
 
-          {/* "★ Saved" flash badge */}
+          {/* "Saved" flash badge */}
           <Animated.View style={[s.savedBadge, { opacity: savedAnim }]} pointerEvents="none">
-            <Text style={[s.savedBadgeText, { color: colors.gold }]}>★ Saved</Text>
+            <Text style={[s.savedBadgeText, { color: colors.gold }]}><Star size={14} color={colors.gold} fill={colors.gold} /> Saved</Text>
           </Animated.View>
 
           {/* Onboarding gesture hint overlay (first 25 cards) */}
@@ -691,7 +680,7 @@ export function StudyScreen({ route, navigation }: Props) {
               accessibilityRole="button"
             >
               <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeAgain + "15" }]}>
-                <Text style={{ fontSize: 22 }}>😟</Text>
+                <X size={22} color={colors.gradeAgain} strokeWidth={2.5} />
               </View>
               <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeAgain }]}>Don't know</Text>
             </TouchableOpacity>
@@ -704,7 +693,7 @@ export function StudyScreen({ route, navigation }: Props) {
               accessibilityRole="button"
             >
               <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeHard + "15" }]}>
-                <Text style={{ fontSize: 22 }}>⏸</Text>
+                <AlertTriangle size={22} color={colors.gradeHard} strokeWidth={2} />
               </View>
               <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeHard }]}>Hard</Text>
             </TouchableOpacity>
@@ -717,7 +706,7 @@ export function StudyScreen({ route, navigation }: Props) {
               accessibilityRole="button"
             >
               <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeGood + "15" }]}>
-                <Text style={{ fontSize: 22 }}>😊</Text>
+                <Check size={22} color={colors.gradeGood} strokeWidth={2.5} />
               </View>
               <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeGood }]}>Know</Text>
             </TouchableOpacity>
@@ -730,7 +719,7 @@ export function StudyScreen({ route, navigation }: Props) {
               accessibilityRole="button"
             >
               <View style={[s.actionBtnCircle, { backgroundColor: colors.gradeEasy + "15" }]}>
-                <Text style={{ fontSize: 22 }}>🤩</Text>
+                <CheckCheck size={22} color={colors.gradeEasy} strokeWidth={2.5} />
               </View>
               <Text style={[s.actionBtnLabel, { fontSize: t.tiny, color: colors.gradeEasy }]}>Easy</Text>
             </TouchableOpacity>
@@ -1009,7 +998,7 @@ const s = StyleSheet.create({
     opacity: 0.4,
   },
 
-  // ── "★ Saved" flash badge ──
+  // ── "Saved" flash badge ──
   savedBadge: {
     position: "absolute",
     alignSelf: "center",

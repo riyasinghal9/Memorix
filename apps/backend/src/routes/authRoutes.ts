@@ -111,7 +111,7 @@ export async function authRoutes(app: FastifyInstance) {
     const userId = (req.user as any).sub as string;
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, displayName: true, tier: true },
+      select: { id: true, email: true, displayName: true, tier: true, role: true },
     });
     if (!user) return reply.code(404).send({ message: "User not found" });
     return {

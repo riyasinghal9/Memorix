@@ -6,8 +6,7 @@ import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { api, clearToken } from "../api";
 import type { RootStackParamList, TabParamList } from "../App";
-import { Settings, Layers, BookOpen, ChevronRight } from "lucide-react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Settings, Layers, BookOpen, ChevronRight, Search as SearchIcon } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 
@@ -48,11 +47,8 @@ export function DecksScreen({ navigation }: Props) {
         accessibilityRole="button"
       >
         {/* Colored accent strip */}
-        <LinearGradient
-          colors={[accentColor, accentColor + "60"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 0, y: 1 }}
-          style={styles.deckAccentStrip}
+        <View
+          style={[styles.deckAccentStrip, { backgroundColor: accentColor }]}
         />
         <View style={styles.deckMain}>
           <View style={{ flex: 1, marginRight: 16 }}>
@@ -62,13 +58,12 @@ export function DecksScreen({ navigation }: Props) {
             ) : null}
           </View>
           <View style={{ alignItems: "center", gap: 8 }}>
-            <LinearGradient
-              colors={[accentColor + "25", accentColor + "10"]}
-              style={styles.deckMeta}
+            <View
+              style={[styles.deckMeta, { backgroundColor: accentColor + "18" }]}
             >
               <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color: accentColor }}>{count}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted, fontWeight: "600" }}>cards</Text>
-            </LinearGradient>
+            </View>
             <ChevronRight size={16} color={colors.textMuted} />
           </View>
         </View>
@@ -97,7 +92,7 @@ export function DecksScreen({ navigation }: Props) {
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} onPress={() => navigation.navigate("Search")} accessibilityLabel="Search cards" accessibilityRole="button">
-            <Text style={{ fontSize: 16 }}>🔍</Text>
+            <SearchIcon size={16} color={colors.textSecondary} />
           </TouchableOpacity>
           <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} onPress={() => navigation.navigate("Settings")} accessibilityLabel="Settings" accessibilityRole="button">
             <Settings size={18} color={colors.textSecondary} />

@@ -1,11 +1,20 @@
+import { useState } from "react";
 import { api } from "../api";
 import { useFetch } from "../hooks/useFetch";
+import { AnalyticsFilters } from "../components/AnalyticsFilters";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 
 const SEGMENT_COLORS = { strong: "#22c55e", moderate: "#eab308", weak: "#ef4444" };
 
 export function CohortPage() {
-  const { data, loading } = useFetch(() => api.cohort(), []);
+  const [deckId, setDeckId] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const params: Record<string, string> = {};
+  if (deckId) params.deckId = deckId;
+  if (dateFrom) params.dateFrom = dateFrom;
+  if (dateTo) params.dateTo = dateTo;
+  const { data, loading } = useFetch(() => api.cohort(Object.keys(params).length ? params : undefined), [deckId, dateFrom, dateTo]);
 
   if (loading) return <div className="loading">Loading cohort data…</div>;
   if (!data || !data.students || data.students.length === 0)
@@ -23,6 +32,8 @@ export function CohortPage() {
         <h1>Student Cohorts</h1>
         <p>Compare student performance segments — strong ≥70% retention, moderate ≥40%, weak &lt;40%</p>
       </div>
+
+      <AnalyticsFilters deckId={deckId} dateFrom={dateFrom} dateTo={dateTo} onDeckChange={setDeckId} onDateFromChange={setDateFrom} onDateToChange={setDateTo} />
 
       <div className="stats-grid">
         <div className="stat-card">

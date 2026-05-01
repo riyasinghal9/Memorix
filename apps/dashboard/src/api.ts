@@ -27,9 +27,12 @@ export function getRole(): string {
 
 async function fetcher<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
-    "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   };
+  // Only set Content-Type for requests that have a body
+  if (options.body) {
+    headers["Content-Type"] = "application/json";
+  }
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
@@ -62,6 +65,7 @@ export async function fetchMe() {
 
 // Dashboard endpoints
 export const api = {
+  dashboardDecks: () => fetcher<{ id: string; title: string }[]>("/dashboard/decks"),
   overview: () => fetcher<any>("/dashboard/overview"),
   weaknessHeatmap: (params?: Record<string, string>) =>
     fetcher<any[]>(`/dashboard/weakness-heatmap${qs(params)}`),
@@ -84,7 +88,7 @@ export const api = {
 
   // Content governance
   contentDecks: () => fetcher<any[]>("/content/decks"),
-  createContentDeck: (body: { title: string; description?: string; creatorId?: string; targetCardCount?: number; deadline?: string }) =>
+  createContentDeck: (body: { title: string; description?: string; creatorId?: string; targetCardCount?: number; deadline?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
     fetcher<any>("/content/decks", { method: "POST", body: JSON.stringify(body) }),
   submitDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}/submit`, { method: "POST" }),
@@ -103,6 +107,27 @@ export const api = {
     fetcher<any>(`/content/cards/${cardId}/reject`, { method: "POST", body: JSON.stringify({ rejectionTag, rejectionNote }) }),
   reviewQueue: () => fetcher<any[]>("/content/queue"),
   creators: () => fetcher<any[]>("/content/creators"),
+  contentStats: () => fetcher<any>("/content/stats"),
+
+  // Review checklist (persistent)
+  getChecklist: (deckId: string) => fetcher<any>(`/content/decks/${deckId}/checklist`),
+  saveChecklist: (deckId: string, body: { singleConcept: boolean; clearFraming: boolean; completeAnswer: boolean; sopMaintained: boolean; clinicallyAccurate: boolean }) =>
+    fetcher<any>(`/content/decks/${deckId}/checklist`, { method: "PUT", body: JSON.stringify(body) }),
+
+  // Duplicate detection
+  checkDuplicates: (question: string) => fetcher<any[]>(`/cards/duplicates?question=${encodeURIComponent(question)}`),
+
+  // Taxonomy
+  getTaxonomy: () => fetcher<any[]>("/taxonomy"),
+  createSubject: (name: string) => fetcher<any>("/taxonomy/subjects", { method: "POST", body: JSON.stringify({ name }) }),
+  deleteSubject: (id: string) => fetcher<any>(`/taxonomy/subjects/${id}`, { method: "DELETE" }),
+  createTopic: (name: string, subjectId: string) => fetcher<any>("/taxonomy/topics", { method: "POST", body: JSON.stringify({ name, subjectId }) }),
+  deleteTopic: (id: string) => fetcher<any>(`/taxonomy/topics/${id}`, { method: "DELETE" }),
+  createSubtopic: (name: string, topicId: string) => fetcher<any>("/taxonomy/subtopics", { method: "POST", body: JSON.stringify({ name, topicId }) }),
+  deleteSubtopic: (id: string) => fetcher<any>(`/taxonomy/subtopics/${id}`, { method: "DELETE" }),
+
+  // Card versions
+  cardVersions: (cardId: string) => fetcher<any[]>(`/cards/${cardId}/versions`),
 
   // Admin
   adminUsers: () => fetcher<any[]>("/admin/users"),

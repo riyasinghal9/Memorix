@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
+import { useState } from "react";
 import { clearToken } from "../api";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -17,6 +18,8 @@ import {
   PenLine,
   ShieldCheck,
   LogOut,
+  FolderTree,
+  BarChart3,
 } from "lucide-react";
 
 type NavItem = { path: string; label: string; Icon: LucideIcon; roles: string[] };
@@ -35,10 +38,12 @@ const navItems: NavItem[] = [
 ];
 
 const contentNavItems: NavItem[] = [
-  { path: "/content/decks",    label: "Deck Pipeline", Icon: Layers,        roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/queue",    label: "Review Queue",  Icon: ClipboardList,  roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/creators", label: "Creators",      Icon: PenLine,        roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/admin/users",      label: "Users & Roles", Icon: ShieldCheck,    roles: ["ADMIN"] },
+  { path: "/content/decks",    label: "Deck Pipeline",  Icon: Layers,        roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/stats",    label: "Pipeline Stats",  Icon: BarChart3,     roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/queue",    label: "Review Queue",   Icon: ClipboardList,  roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/creators", label: "Creators",       Icon: PenLine,        roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/taxonomy", label: "Taxonomy",       Icon: FolderTree,     roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/admin/users",      label: "Users & Roles",  Icon: ShieldCheck,    roles: ["ADMIN"] },
 ];
 
 const ROLE_LABELS: Record<string, { label: string; color: string }> = {
@@ -61,6 +66,7 @@ export function Layout({
   userRole: string;
 }) {
   const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
     clearToken();
@@ -73,7 +79,19 @@ export function Layout({
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
+      {/* Mobile hamburger */}
+      <button
+        className="mobile-menu-btn"
+        onClick={() => setMobileOpen((p) => !p)}
+        aria-label="Toggle menu"
+      >
+        {mobileOpen ? "✕" : "☰"}
+      </button>
+
+      {/* Overlay */}
+      {mobileOpen && <div className="sidebar-overlay" onClick={() => setMobileOpen(false)} />}
+
+      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-logo">Memorix</div>
         <div className="sidebar-subtitle">Dashboard</div>
 
@@ -106,6 +124,7 @@ export function Layout({
                   key={path}
                   to={path}
                   className={`sidebar-link ${location.pathname === path ? "active" : ""}`}
+                  onClick={() => setMobileOpen(false)}
                 >
                   <Icon size={16} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                   {label}
@@ -126,6 +145,7 @@ export function Layout({
                   key={path}
                   to={path}
                   className={`sidebar-link ${location.pathname.startsWith(path) ? "active" : ""}`}
+                  onClick={() => setMobileOpen(false)}
                 >
                   <Icon size={16} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                   {label}
