@@ -66,8 +66,16 @@ export function CreateScreen({ navigation }: Props) {
     if (valid.length === 0) { Alert.alert("Empty Cards", "Fill in at least one card."); return; }
     setIsCreating(true);
     try {
-      for (const fc of valid) await api.addCard(selectedDeckId, fc.front.trim(), fc.back.trim(), fc.category);
-      Alert.alert("Saved!", `${valid.length} card(s) added.`, [{ text: "OK", onPress: () => setFlashcards([{ id: "1", front: "", back: "", category: "factual" }]) }]);
+      const results = await Promise.allSettled(
+        valid.map((fc) => api.addCard(selectedDeckId, fc.front.trim(), fc.back.trim(), fc.category))
+      );
+      const successCount = results.filter((r) => r.status === "fulfilled").length;
+      const failCount = results.filter((r) => r.status === "rejected").length;
+      if (failCount > 0) {
+        Alert.alert("Partial Save", `${successCount} card(s) saved, ${failCount} failed.`);
+      } else {
+        Alert.alert("Saved!", `${successCount} card(s) added.`, [{ text: "OK", onPress: () => setFlashcards([{ id: "1", front: "", back: "", category: "factual" }]) }]);
+      }
     } catch (e: any) { Alert.alert("Failed", e?.message ?? "Unknown error"); } finally { setIsCreating(false); }
   }
 

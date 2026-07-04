@@ -136,7 +136,7 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
   const chartConfig = {
     backgroundGradientFrom: colors.bgCard,
     backgroundGradientTo: colors.bgCard,
-    color: (opacity = 1) => `rgba(255,107,107,${opacity})`,
+    color: (opacity = 1) => `rgba(129,199,132,${opacity})`,
     labelColor: () => colors.textMuted,
     strokeWidth: 2,
     decimalPlaces: 0,
@@ -146,7 +146,7 @@ export function MemoryGraphSection({ stats, loading, chartWidth }: Props) {
   const decayChartData = stats.expectedDecay?.length
     ? {
         labels: stats.expectedDecay.map((d) => `D${d.day}`),
-        datasets: [{ data: stats.expectedDecay.map((d) => d.expectedRecall), color: (opacity = 1) => `rgba(255,107,107,${opacity})`, strokeWidth: 2 }],
+        datasets: [{ data: stats.expectedDecay.map((d) => d.expectedRecall), color: (opacity = 1) => `rgba(129,199,132,${opacity})`, strokeWidth: 2 }],
       }
     : null;
 

@@ -92,6 +92,8 @@ export const api = {
     fetcher<any>("/content/decks", { method: "POST", body: JSON.stringify(body) }),
   submitDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}/submit`, { method: "POST" }),
+  startReview: (deckId: string) =>
+    fetcher<any>(`/content/decks/${deckId}/start-review`, { method: "POST" }),
   approveDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}/approve`, { method: "POST" }),
   rejectDeck: (deckId: string, reason: string) =>

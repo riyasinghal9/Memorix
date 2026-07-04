@@ -28,6 +28,11 @@ export function DeckDetailScreen({ route, navigation }: Props) {
   const { typography: t, contentMaxWidth, horizontalPadding, chartWidth } = useResponsive();
   const { colors } = useTheme();
 
+  if (!deckId) {
+    navigation.goBack();
+    return null;
+  }
+
   const [cards, setCards]           = useState<Card[]>([]);
   const [isOwner, setIsOwner]       = useState(false);
   const [loading, setLoading]       = useState(true);
@@ -161,7 +166,7 @@ export function DeckDetailScreen({ route, navigation }: Props) {
                 end={{ x: 1, y: 0 }}
                 style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14 }}
               >
-                <Play size={14} color="#FFF" fill="#FFF" style={{ marginRight: 6 }} />
+                <Play size={14} color={colors.textInverse} fill={colors.textInverse} style={{ marginRight: 6 }} />
                 <Text style={{ fontSize: t.caption, fontWeight: "700", color: colors.textInverse }}>Study</Text>
               </LinearGradient>
             </TouchableOpacity>

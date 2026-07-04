@@ -34,8 +34,12 @@ export function SplashScreen({ navigation }: Props) {
     ]).start();
 
     const timer = setTimeout(async () => {
-      const token = await getToken();
-      navigation.replace(token ? "MainTabs" : "Login");
+      try {
+        const token = await getToken();
+        navigation.replace(token ? "MainTabs" : "Login");
+      } catch {
+        navigation.replace("Login");
+      }
     }, 3000);
     return () => clearTimeout(timer);
   }, [navigation]);

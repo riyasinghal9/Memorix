@@ -6,31 +6,41 @@ ALTER TABLE "Deck" ADD COLUMN "subjectId" TEXT;
 ALTER TABLE "Deck" ADD COLUMN "subtopicId" TEXT;
 ALTER TABLE "Deck" ADD COLUMN "topicId" TEXT;
 
+-- AlterTable: Add new columns to Card
+ALTER TABLE "Card" ADD COLUMN "explanation" TEXT;
+ALTER TABLE "Card" ADD COLUMN "difficulty" INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE "Card" ADD COLUMN "subjectId" TEXT;
+ALTER TABLE "Card" ADD COLUMN "topicId" TEXT;
+ALTER TABLE "Card" ADD COLUMN "subtopicId" TEXT;
+
 -- CreateTable
 CREATE TABLE "Subject" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "name" TEXT NOT NULL
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    CONSTRAINT "Subject_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
 CREATE TABLE "Topic" (
-    "id" TEXT NOT NULL PRIMARY KEY,
+    "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "subjectId" TEXT NOT NULL,
+    CONSTRAINT "Topic_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "Topic_subjectId_fkey" FOREIGN KEY ("subjectId") REFERENCES "Subject" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "Subtopic" (
-    "id" TEXT NOT NULL PRIMARY KEY,
+    "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "topicId" TEXT NOT NULL,
+    CONSTRAINT "Subtopic_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "Subtopic_topicId_fkey" FOREIGN KEY ("topicId") REFERENCES "Topic" ("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
 -- CreateTable
 CREATE TABLE "ReviewChecklist" (
-    "id" TEXT NOT NULL PRIMARY KEY,
+    "id" TEXT NOT NULL,
     "deckId" TEXT NOT NULL,
     "reviewerId" TEXT NOT NULL,
     "singleConcept" BOOLEAN NOT NULL DEFAULT false,
@@ -38,44 +48,9 @@ CREATE TABLE "ReviewChecklist" (
     "completeAnswer" BOOLEAN NOT NULL DEFAULT false,
     "sopMaintained" BOOLEAN NOT NULL DEFAULT false,
     "clinicallyAccurate" BOOLEAN NOT NULL DEFAULT false,
-    "updatedAt" DATETIME NOT NULL
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    CONSTRAINT "ReviewChecklist_pkey" PRIMARY KEY ("id")
 );
-
--- RedefineTables
-PRAGMA defer_foreign_keys=ON;
-PRAGMA foreign_keys=OFF;
-CREATE TABLE "new_Card" (
-    "id" TEXT NOT NULL PRIMARY KEY,
-    "publicId" TEXT NOT NULL,
-    "deckId" TEXT NOT NULL,
-    "front" TEXT NOT NULL,
-    "back" TEXT NOT NULL,
-    "imageUrl" TEXT,
-    "audioUrl" TEXT,
-    "cardType" TEXT NOT NULL DEFAULT 'basic',
-    "category" TEXT NOT NULL DEFAULT 'factual',
-    "clozeText" TEXT,
-    "personalNote" TEXT,
-    "explanation" TEXT,
-    "difficulty" INTEGER NOT NULL DEFAULT 0,
-    "subjectId" TEXT,
-    "topicId" TEXT,
-    "subtopicId" TEXT,
-    "cardStatus" TEXT NOT NULL DEFAULT 'DRAFT',
-    "rejectionTag" TEXT,
-    "rejectionNote" TEXT,
-    "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updatedAt" DATETIME NOT NULL,
-    CONSTRAINT "Card_deckId_fkey" FOREIGN KEY ("deckId") REFERENCES "Deck" ("id") ON DELETE CASCADE ON UPDATE CASCADE
-);
-INSERT INTO "new_Card" ("audioUrl", "back", "cardStatus", "cardType", "category", "clozeText", "createdAt", "deckId", "front", "id", "imageUrl", "personalNote", "publicId", "rejectionNote", "rejectionTag", "updatedAt") SELECT "audioUrl", "back", "cardStatus", "cardType", "category", "clozeText", "createdAt", "deckId", "front", "id", "imageUrl", "personalNote", "publicId", "rejectionNote", "rejectionTag", "updatedAt" FROM "Card";
-DROP TABLE "Card";
-ALTER TABLE "new_Card" RENAME TO "Card";
-CREATE UNIQUE INDEX "Card_publicId_key" ON "Card"("publicId");
-CREATE INDEX "Card_deckId_idx" ON "Card"("deckId");
-CREATE INDEX "Card_publicId_idx" ON "Card"("publicId");
-PRAGMA foreign_keys=ON;
-PRAGMA defer_foreign_keys=OFF;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Subject_name_key" ON "Subject"("name");

@@ -160,7 +160,7 @@ export function SearchScreen({ navigation }: Props) {
 
                   {/* Deck tag + direct match badge */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <View style={[s.deckTag, { backgroundColor: isDark ? 'rgba(108,99,255,0.18)' : 'rgba(108,99,255,0.08)' }]}>
+                    <View style={[s.deckTag, { backgroundColor: isDark ? 'rgba(165,214,167,0.18)' : 'rgba(129,199,132,0.08)' }]}>
                       <Text style={{ fontSize: t.tiny, color: colors.purple, fontWeight: "600" }}>{card.deckTitle}</Text>
                     </View>
                     {card.isDirectMatch && (
@@ -174,7 +174,7 @@ export function SearchScreen({ navigation }: Props) {
                   {isExpanded && (
                     <View style={s.answerSection}>
                       <View style={[s.answerDivider, { backgroundColor: colors.borderLight }]} />
-                      <RichText style={{ fontSize: t.caption, color: colors.textSecondary, lineHeight: 20, marginTop: 8 }}>
+                      <RichText style={{ fontSize: t.caption, color: colors.textSecondary, lineHeight: t.caption * 1.5, marginTop: 8 }}>
                         {card.back}
                       </RichText>
                       <TouchableOpacity

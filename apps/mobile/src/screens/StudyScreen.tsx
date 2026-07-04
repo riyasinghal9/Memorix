@@ -57,6 +57,12 @@ export function StudyScreen({ route, navigation }: Props) {
   const { deckId, title } = route.params ?? ({} as any);
   const { typography: t, isTablet } = useResponsive();
   const { colors, isDark } = useTheme();
+
+  if (!deckId) {
+    navigation.goBack();
+    return null;
+  }
+
   const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
 
   const GRADE_COLORS = {
@@ -405,8 +411,6 @@ export function StudyScreen({ route, navigation }: Props) {
     }
   }
 
-  const progress = queue.length > 0 ? ((index + 1) / queue.length) * 100 : 0;
-
   // ── Empty / done state ──
   if (!current) {
     return (
@@ -420,7 +424,7 @@ export function StudyScreen({ route, navigation }: Props) {
           </View>
           <Text style={[s.doneTitle, { fontSize: t.pageTitle, color: colors.text }]}>All Done!</Text>
           <Text style={[s.doneSubtitle, { fontSize: t.body, color: colors.textMuted }]}>
-            You've reviewed all due cards.{"\n"}Come back later or refresh.
+            You've reviewed all due cards. Come back later or refresh.
           </Text>
           <TouchableOpacity
             style={[s.refreshBtn, { backgroundColor: colors.accent }]}
@@ -429,8 +433,8 @@ export function StudyScreen({ route, navigation }: Props) {
             accessibilityRole="button"
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 36, paddingVertical: 16 }}>
-              <RotateCcw size={18} color="#FFF" style={{ marginRight: 8 }} />
-              <Text style={{ fontSize: t.body, fontWeight: "700", color: "#FFF" }}>Refresh Queue</Text>
+              <RotateCcw size={18} color={colors.textInverse} style={{ marginRight: 8 }} />
+              <Text style={{ fontSize: t.body, fontWeight: "700", color: colors.textInverse }}>Refresh Queue</Text>
             </View>
           </TouchableOpacity>
           <TouchableOpacity
@@ -479,15 +483,13 @@ export function StudyScreen({ route, navigation }: Props) {
               style={[s.progressBarFill, { width: `${((index) / queue.length) * 100}%`, backgroundColor: colors.gradeGood }]}
             />
           )}
-          {index > 0 && (
-            <View
-              style={[s.progressBarSegment, {
-                width: `${(1 / queue.length) * 100}%`,
-                left: `${((index) / queue.length) * 100}%`,
-                backgroundColor: showBack ? colors.accent : colors.warning,
-              }]}
-            />
-          )}
+          <View
+            style={[s.progressBarSegment, {
+              width: `${(1 / queue.length) * 100}%`,
+              left: `${((index) / queue.length) * 100}%`,
+              backgroundColor: showBack ? colors.accent : colors.warning,
+            }]}
+          />
         </View>
       </SafeAreaView>
 
@@ -534,7 +536,7 @@ export function StudyScreen({ route, navigation }: Props) {
             return (
               <View style={[s.swipeLabelWrapper, posStyle, { pointerEvents: "none" }]}>
                 <View style={[s.swipeLabelBadge, { borderColor: swipeLabel.color }, rotateStyle]}>
-                  <Text style={[s.swipeLabelText, { color: swipeLabel.color }]}>
+                  <Text style={[s.swipeLabelText, { fontSize: t.logoText, color: swipeLabel.color }]}>
                     {swipeLabel.text}
                   </Text>
                 </View>
@@ -544,7 +546,7 @@ export function StudyScreen({ route, navigation }: Props) {
 
           {/* "Saved" flash badge */}
           <Animated.View style={[s.savedBadge, { opacity: savedAnim }]} pointerEvents="none">
-            <Text style={[s.savedBadgeText, { color: colors.gold }]}><Star size={14} color={colors.gold} fill={colors.gold} /> Saved</Text>
+            <Text style={[s.savedBadgeText, { fontSize: t.cardQuestion, color: colors.gold }]}><Star size={14} color={colors.gold} fill={colors.gold} /> Saved</Text>
           </Animated.View>
 
           {/* Onboarding gesture hint overlay (first 25 cards) */}
@@ -552,25 +554,25 @@ export function StudyScreen({ route, navigation }: Props) {
             <Animated.View style={[s.hintOverlay, { opacity: hintAnim }]} pointerEvents="none">
               <View style={s.hintRow}>
                 <View style={[s.hintChip, { borderColor: GRADE_COLORS.HARD }]}>
-                  <Text style={[s.hintChipText, { color: GRADE_COLORS.HARD }]}>↖ Hard</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: GRADE_COLORS.HARD }]}>↖ Hard</Text>
                 </View>
                 <View style={[s.hintChip, { borderColor: colors.purple }]}>
-                  <Text style={[s.hintChipText, { color: colors.purple }]}>↑ Undo</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: colors.purple }]}>↑ Undo</Text>
                 </View>
                 <View style={[s.hintChip, { borderColor: GRADE_COLORS.EASY }]}>
-                  <Text style={[s.hintChipText, { color: GRADE_COLORS.EASY }]}>↗ Easy</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: GRADE_COLORS.EASY }]}>↗ Easy</Text>
                 </View>
               </View>
               <View style={{ flex: 1 }} />
               <View style={s.hintRow}>
                 <View style={[s.hintChip, { borderColor: GRADE_COLORS.AGAIN }]}>
-                  <Text style={[s.hintChipText, { color: GRADE_COLORS.AGAIN }]}>↙ Again</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: GRADE_COLORS.AGAIN }]}>↙ Again</Text>
                 </View>
                 <View style={[s.hintChip, { borderColor: colors.gold }]}>
-                  <Text style={[s.hintChipText, { color: colors.gold }]}>↓ Save</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: colors.gold }]}>↓ Save</Text>
                 </View>
                 <View style={[s.hintChip, { borderColor: GRADE_COLORS.GOOD }]}>
-                  <Text style={[s.hintChipText, { color: GRADE_COLORS.GOOD }]}>↘ Good</Text>
+                  <Text style={[s.hintChipText, { fontSize: t.caption, color: GRADE_COLORS.GOOD }]}>↘ Good</Text>
                 </View>
               </View>
             </Animated.View>
@@ -643,7 +645,7 @@ export function StudyScreen({ route, navigation }: Props) {
                   )}
 
                   {current.audioUrl && (
-                    <TouchableOpacity style={[s.audioBtn, { backgroundColor: isDark ? "rgba(139,131,255,0.15)" : "rgba(108,99,255,0.1)", borderColor: isDark ? "rgba(139,131,255,0.3)" : "rgba(108,99,255,0.3)" }]} onPress={toggleAudioPlayback} accessibilityLabel={isPlayingAudio ? "Pause audio" : "Play audio"} accessibilityRole="button">
+                    <TouchableOpacity style={[s.audioBtn, { backgroundColor: isDark ? "rgba(165,214,167,0.15)" : "rgba(129,199,132,0.1)", borderColor: isDark ? "rgba(165,214,167,0.3)" : "rgba(129,199,132,0.3)" }]} onPress={toggleAudioPlayback} accessibilityLabel={isPlayingAudio ? "Pause audio" : "Play audio"} accessibilityRole="button">
                       {isPlayingAudio
                         ? <Pause size={18} color={colors.purple} style={{ marginRight: 8 }} />
                         : <Play  size={18} color={colors.purple} style={{ marginRight: 8 }} />}
@@ -759,7 +761,6 @@ const s = StyleSheet.create({
   doneSubtitle: {
     textAlign: "center",
     paddingHorizontal: 40,
-    lineHeight: 24,
   },
   refreshBtn: {
     marginTop: 28,
@@ -884,7 +885,6 @@ const s = StyleSheet.create({
   questionText: {
     fontWeight: "700",
     textAlign: "center",
-    lineHeight: 34,
     letterSpacing: -0.3,
   },
   cardImage: {
@@ -916,7 +916,6 @@ const s = StyleSheet.create({
   },
   answerText: {
     textAlign: "center",
-    lineHeight: 28,
   },
   audioBtn: {
     flexDirection: "row",
@@ -980,7 +979,6 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.05)",
   },
   swipeLabelText: {
-    fontSize: 22,
     fontWeight: "800",
     letterSpacing: 1.5,
   },
@@ -1010,7 +1008,6 @@ const s = StyleSheet.create({
     zIndex: 25,
   },
   savedBadgeText: {
-    fontSize: 20,
     fontWeight: "900",
     letterSpacing: 1.5,
   },
@@ -1038,7 +1035,6 @@ const s = StyleSheet.create({
     backgroundColor: "rgba(0,0,0,0.7)",
   },
   hintChipText: {
-    fontSize: 13,
     fontWeight: "800",
     letterSpacing: 0.5,
   },

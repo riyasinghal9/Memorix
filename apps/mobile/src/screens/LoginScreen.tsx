@@ -168,9 +168,9 @@ export function LoginScreen({ navigation }: Props) {
                 marginBottom: scale(8),
                 marginTop: scale(24),
                 letterSpacing: -0.5,
-                lineHeight: scale(36),
+                lineHeight: scale(40),
               }} accessibilityRole="header">
-                {mode === "login" ? "Welcome\nBack" : mode === "register" ? "Create\nAccount" : mode === "otp" ? "Verify\nIdentity" : mode === "reset" ? "New\nPassword" : "Reset\nPassword"}
+                {mode === "login" ? "Welcome Back" : mode === "register" ? "Create Account" : mode === "otp" ? "Verify Identity" : mode === "reset" ? "New Password" : "Reset Password"}
               </Text>
               <Text style={{ fontSize: typography.body, color: colors.textMuted, lineHeight: typography.body * 1.6 }}>
                 {mode === "login" ? "Log in to continue your learning journey"
@@ -224,10 +224,10 @@ export function LoginScreen({ navigation }: Props) {
                       end={{ x: 1, y: 0 }}
                       style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", padding: scale(18), borderRadius: scale(16) }}
                     >
-                      <Text style={[s.primaryBtnText, { fontSize: typography.body, color: "#FFF" }]}>
+                      <Text style={[s.primaryBtnText, { fontSize: typography.body, color: colors.textInverse }]}>
                         {busy ? "Verifying…" : "Verify Code"}
                       </Text>
-                      {!busy && <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />}
+                      {!busy && <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />}
                     </LinearGradient>
                   </Pressable>
                   <Pressable
@@ -332,10 +332,10 @@ export function LoginScreen({ navigation }: Props) {
                         end={{ x: 1, y: 0 }}
                         style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", padding: scale(18), borderRadius: scale(16) }}
                       >
-                        <Text style={[s.primaryBtnText, { fontSize: typography.body, color: "#FFF" }]}>
+                        <Text style={[s.primaryBtnText, { fontSize: typography.body, color: colors.textInverse }]}>
                           {busy ? "Resetting…" : "Reset Password"}
                         </Text>
-                        {!busy && <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />}
+                        {!busy && <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />}
                       </LinearGradient>
                     </Pressable>
                     <Pressable onPress={() => { setMode("login"); setResetToken(""); setNewPassword(""); }} disabled={busy}>
@@ -429,10 +429,10 @@ export function LoginScreen({ navigation }: Props) {
                             end={{ x: 1, y: 0 }}
                             style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", padding: scale(18), borderRadius: scale(16) }}
                           >
-                            <Text style={[s.primaryBtnText, { fontSize: typography.body, color: "#FFF" }]}>
+                            <Text style={[s.primaryBtnText, { fontSize: typography.body, color: colors.textInverse }]}>
                               {busy ? "Sending…" : "Send Reset Link"}
                             </Text>
-                            {!busy && <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />}
+                            {!busy && <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />}
                           </LinearGradient>
                         </Pressable>
                       ) : (
@@ -455,10 +455,10 @@ export function LoginScreen({ navigation }: Props) {
                             end={{ x: 1, y: 0 }}
                             style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", padding: scale(18), borderRadius: scale(16) }}
                           >
-                            <Text style={[s.primaryBtnText, { fontSize: typography.body, color: "#FFF" }]}>
+                            <Text style={[s.primaryBtnText, { fontSize: typography.body, color: colors.textInverse }]}>
                               {busy ? "Please wait…" : mode === "login" ? "Log In" : "Create Account"}
                             </Text>
-                            {!busy && <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />}
+                            {!busy && <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />}
                           </LinearGradient>
                         </Pressable>
                       )}

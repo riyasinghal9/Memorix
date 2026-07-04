@@ -24,7 +24,6 @@ export function BrowseScreen({ navigation }: Props) {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [selectedCourse, setSelectedCourse] = useState(courses[0]);
   const [showMenu, setShowMenu] = useState(false);
-  const [showCourseDropdown, setShowCourseDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -35,7 +34,6 @@ export function BrowseScreen({ navigation }: Props) {
     try { setLoading(true); setLoadError(false); setDecks(await api.catalogDecks()); } catch { setDecks([]); setLoadError(true); } finally { setLoading(false); }
   }
 
-  useEffect(() => { loadDecks(); }, []);
   useEffect(() => { const u = navigation.addListener("focus", () => { loadDecks(); }); return u; }, [navigation]);
 
   const filtered = decks.filter((d) => d.title.toLowerCase().includes(searchQuery.toLowerCase()) && (selectedCourse === "All Courses" || d.title.toLowerCase().includes(selectedCourse.toLowerCase())));
@@ -65,7 +63,7 @@ export function BrowseScreen({ navigation }: Props) {
             </View>
           </View>
           {deck.description ? (
-            <Text style={{ fontSize: t.caption, color: colors.textMuted, lineHeight: 18, marginBottom: 12 }} numberOfLines={2}>{deck.description}</Text>
+            <Text style={{ fontSize: t.caption, color: colors.textMuted, lineHeight: t.caption * 1.5, marginBottom: 12 }} numberOfLines={2}>{deck.description}</Text>
           ) : null}
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
             <View style={[styles.cardCountBadge, { backgroundColor: colors.bgInput }]}>
@@ -153,7 +151,7 @@ export function BrowseScreen({ navigation }: Props) {
       </View>
 
       {/* List */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 8, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadDecks(); setRefreshing(false); }} tintColor={colors.accent} />}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 8, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await loadDecks(); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}>
         {loading ? (
           <View style={styles.emptyContainer}><ActivityIndicator size="large" color={colors.accent} /><Text style={{ fontSize: t.body, color: colors.textMuted, marginTop: 16 }}>Loading catalog...</Text></View>
         ) : loadError ? (

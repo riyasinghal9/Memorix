@@ -69,7 +69,7 @@ const TOKEN_STYLES: Record<Token["type"], TextStyle> = {
   bold: { fontWeight: "800" },
   italic: { fontStyle: "italic" },
   underline: { textDecorationLine: "underline" },
-  highlight: { backgroundColor: "#FFE082", borderRadius: 3, paddingHorizontal: 2 },
+  highlight: { backgroundColor: "rgba(129,199,132,0.2)", borderRadius: 3, paddingHorizontal: 2 },
   strikethrough: { textDecorationLine: "line-through", opacity: 0.6 },
   code: { fontFamily: "Courier", backgroundColor: "rgba(128,128,128,0.12)", borderRadius: 3, paddingHorizontal: 3 },
   text: {},
@@ -94,7 +94,7 @@ export function RichText({ children, style, highlightColor, numberOfLines }: Pro
         const tokenStyle: TextStyle = { ...TOKEN_STYLES[tok.type] };
 
         if (tok.type === "highlight") {
-          tokenStyle.backgroundColor = highlightColor ?? (isDark ? "rgba(255,224,130,0.25)" : "#FFE082");
+          tokenStyle.backgroundColor = highlightColor ?? (isDark ? "rgba(165,214,167,0.25)" : "rgba(129,199,132,0.2)");
         }
         if (tok.type === "code") {
           tokenStyle.backgroundColor = isDark ? "rgba(255,255,255,0.12)" : "rgba(128,128,128,0.12)";

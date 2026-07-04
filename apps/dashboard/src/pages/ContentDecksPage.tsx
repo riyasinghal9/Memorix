@@ -256,12 +256,13 @@ export function ContentDecksPage() {
 
   useEffect(() => { loadData(); }, []);
 
-  async function handleAction(deckId: string, action: "approve" | "publish" | "submit") {
+  async function handleAction(deckId: string, action: "approve" | "publish" | "submit" | "start-review") {
     setActionError("");
     try {
       if (action === "approve") await api.approveDeck(deckId);
       else if (action === "publish") await api.publishDeck(deckId);
       else if (action === "submit") await api.submitDeck(deckId);
+      else if (action === "start-review") await api.startReview(deckId);
       await loadData();
     } catch (e: any) {
       setActionError(e.message);
@@ -314,7 +315,7 @@ export function ContentDecksPage() {
           placeholder="Search decks or creators..."
           value={search}
           onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          style={{ padding: "8px 14px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13, minWidth: 220 }}
+          style={{ padding: "12px 18px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)", fontSize: 16, minWidth: 260 }}
         />
       </div>
 
@@ -370,26 +371,26 @@ export function ContentDecksPage() {
                 {paginated.map((deck) => (
                   <tr key={deck.id}>
                     <td>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{deck.title}</div>
+                      <div style={{ fontWeight: 600, fontSize: 16 }}>{deck.title}</div>
                       {deck.rejectionReason && (
-                        <div style={{ fontSize: 11, color: "var(--red)", marginTop: 2 }}>
+                        <div style={{ fontSize: 14, color: "var(--red)", marginTop: 2 }}>
                           Rejected: {deck.rejectionReason.replace(/_/g, " ")}
                         </div>
                       )}
                     </td>
-                    <td style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                    <td style={{ fontSize: 15, color: "var(--text-secondary)" }}>
                       {deck.creator?.displayName || deck.creator?.email || "—"}
                     </td>
-                    <td style={{ fontSize: 13 }}>{deck.cardCount}</td>
-                    <td style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+                    <td style={{ fontSize: 15 }}>{deck.cardCount}</td>
+                    <td style={{ fontSize: 15, color: "var(--text-secondary)" }}>
                       {deck.targetCardCount ?? "—"}
                     </td>
                     <td>
-                      <span style={{ fontSize: 12, color: isOverdue(deck.deadline) && deck.status !== "PUBLISHED" ? "var(--red)" : "var(--text-secondary)" }}>
+                      <span style={{ fontSize: 15, color: isOverdue(deck.deadline) && deck.status !== "PUBLISHED" ? "var(--red)" : "var(--text-secondary)" }}>
                         {formatDate(deck.deadline)}
                       </span>
                     </td>
-                    <td style={{ fontSize: 12, color: "var(--text-secondary)" }}>
+                    <td style={{ fontSize: 15, color: "var(--text-secondary)" }}>
                       {formatDate(deck.submittedAt)}
                     </td>
                     <td>
@@ -400,6 +401,14 @@ export function ContentDecksPage() {
                     <td>
                       <div style={{ display: "flex", gap: 6 }}>
                         {deck.status === "SUBMITTED" && (
+                          <button
+                            onClick={() => handleAction(deck.id, "start-review")}
+                            style={btnSmallPurple}
+                          >
+                            Start Review
+                          </button>
+                        )}
+                        {deck.status === "UNDER_REVIEW" && (
                           <>
                             <button
                               onClick={() => handleAction(deck.id, "approve")}
@@ -424,7 +433,12 @@ export function ContentDecksPage() {
                           </button>
                         )}
                         {(deck.status === "DRAFT" || deck.status === "REJECTED") && (
-                          <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Awaiting submit</span>
+                          <button
+                            onClick={() => handleAction(deck.id, "submit")}
+                            style={btnSmallBlue}
+                          >
+                            Submit
+                          </button>
                         )}
                         {deck.status === "PUBLISHED" && (
                           <span style={{ fontSize: 12, color: "var(--green)" }}>Live</span>
@@ -501,43 +515,48 @@ const modal: React.CSSProperties = {
 
 const btnPrimary: React.CSSProperties = {
   background: "var(--accent)", color: "#fff", border: "none",
-  borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+  borderRadius: 10, padding: "12px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer",
 };
 
 const btnSecondary: React.CSSProperties = {
   background: "transparent", color: "var(--text-secondary)",
-  border: "1px solid var(--border)", borderRadius: 8,
-  padding: "9px 18px", fontSize: 13, cursor: "pointer",
+  border: "1px solid var(--border)", borderRadius: 10,
+  padding: "12px 22px", fontSize: 15, cursor: "pointer",
 };
 
 const btnDanger: React.CSSProperties = {
   background: "var(--red)", color: "#fff", border: "none",
-  borderRadius: 8, padding: "9px 18px", fontSize: 13, fontWeight: 600, cursor: "pointer",
+  borderRadius: 10, padding: "12px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer",
 };
 
 const btnSmallGreen: React.CSSProperties = {
   background: "rgba(34,197,94,0.15)", color: "var(--green)",
-  border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer",
+  border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer",
 };
 
 const btnSmallRed: React.CSSProperties = {
   background: "rgba(239,68,68,0.15)", color: "var(--red)",
-  border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer",
+  border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer",
 };
 
 const btnSmallPurple: React.CSSProperties = {
   background: "rgba(168,85,247,0.15)", color: "var(--purple)",
-  border: "none", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, cursor: "pointer",
+  border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer",
+};
+
+const btnSmallBlue: React.CSSProperties = {
+  background: "rgba(59,130,246,0.15)", color: "var(--blue)",
+  border: "none", borderRadius: 8, padding: "8px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer",
 };
 
 const selectStyle: React.CSSProperties = {
-  width: "100%", padding: "10px 14px", background: "var(--bg)",
-  border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", fontSize: 13,
+  width: "100%", padding: "12px 16px", background: "var(--bg)",
+  border: "1px solid var(--border)", borderRadius: 10, color: "var(--text)", fontSize: 15,
 };
 
 function chipStyle(active: boolean): React.CSSProperties {
   return {
-    padding: "5px 14px", borderRadius: 20, fontSize: 12, fontWeight: 600,
+    padding: "8px 18px", borderRadius: 20, fontSize: 15, fontWeight: 600,
     cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
     background: active ? "rgba(99,102,241,0.15)" : "transparent",
     color: active ? "var(--accent)" : "var(--text-secondary)",
@@ -546,10 +565,10 @@ function chipStyle(active: boolean): React.CSSProperties {
 
 function paginationBtn(active: boolean): React.CSSProperties {
   return {
-    padding: "5px 10px", borderRadius: 6, fontSize: 12, fontWeight: 500,
+    padding: "8px 14px", borderRadius: 8, fontSize: 14, fontWeight: 500,
     cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--border)",
     background: active ? "rgba(99,102,241,0.15)" : "transparent",
     color: active ? "var(--accent)" : "var(--text-secondary)",
-    minWidth: 32, textAlign: "center",
+    minWidth: 36, textAlign: "center",
   };
 }

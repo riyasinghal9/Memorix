@@ -15,7 +15,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList, TabParamList } from "../App";
 import { MenuModal } from "../components/MenuModal";
 import { LineChart } from "react-native-chart-kit";
-import { Menu, Settings, ChevronDown, Calendar, Clock, BookOpen, CheckCircle, Search as SearchIcon, ArrowRight } from "lucide-react-native";
+import { Menu, Calendar, Clock, BookOpen, CheckCircle, Search as SearchIcon, ArrowRight } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { api } from "../api";
 import { useResponsive } from "../hooks/useResponsive";
@@ -58,7 +58,7 @@ type UserStats = {
 const courses = COURSES;
 
 /* ── Memory Health Bar ── */
-function MemoryHealthCircle({ score, size, t, colors }: { score: number; size: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
+function MemoryHealthCircle({ score, t, colors }: { score: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
   const color = score >= 80 ? colors.gradeGood : score >= 60 ? colors.gradeHard : colors.accent;
 
   return (
@@ -75,7 +75,7 @@ function MemoryHealthCircle({ score, size, t, colors }: { score: number; size: n
 }
 
 /* ── Volatile Topics Stats ── */
-function VolatileTopicsCircle({ high, moderate, low, size, t, colors }: { high: number; moderate: number; low: number; size: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
+function VolatileTopicsCircle({ high, moderate, low, t, colors }: { high: number; moderate: number; low: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
   const total = high + moderate + low;
 
   return (
@@ -117,8 +117,8 @@ function VolatileTopicsCircle({ high, moderate, low, size, t, colors }: { high: 
 /* ── Expected Volatility Graph ── */
 function ExpectedVolatilityGraph({ data, chartW, t, colors }: { data: ExpectedVolatilityPoint[]; chartW: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
   if (!data || data.length === 0) return null;
-  const chartData = { labels: data.map((d) => `D${d.day}`), datasets: [{ data: data.map((d) => d.expectedRecall), color: (o = 1) => `rgba(255,107,107,${o})`, strokeWidth: 2 }] };
-  const cfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(255,107,107,${o})`, strokeWidth: 2, decimalPlaces: 0, propsForDots: { r: "4", strokeWidth: "2", stroke: colors.accent }, labelColor: () => colors.textMuted };
+  const chartData = { labels: data.map((d) => `D${d.day}`), datasets: [{ data: data.map((d) => d.expectedRecall), color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2 }] };
+  const cfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2, decimalPlaces: 0, propsForDots: { r: "4", strokeWidth: "2", stroke: colors.accent }, labelColor: () => colors.textMuted };
 
   return (
     <View style={[styles.volatilityGraphContainer, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
@@ -131,7 +131,6 @@ function ExpectedVolatilityGraph({ data, chartW, t, colors }: { data: ExpectedVo
   );
 }
 
-/* ── Remaining Memory Bar ── */
 /* ── Remaining Memory Bar ── */
 function RemainingMemoryBar({ percentage, t, colors }: { percentage: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
   const color = percentage >= 70 ? colors.gradeGood : percentage >= 40 ? colors.gradeHard : colors.accent;
@@ -157,7 +156,6 @@ export function HomeScreen({ navigation }: Props) {
   const { colors, isDark } = useTheme();
 
   const [selectedCourse, setSelectedCourse] = useState(courses[0]);
-  const [showDropdown, setShowDropdown] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -188,14 +186,13 @@ export function HomeScreen({ navigation }: Props) {
     } finally { setLoading(false); }
   }
 
-  useEffect(() => { loadStats(); }, []);
   useEffect(() => { const u = navigation.addListener("focus", loadStats); return u; }, [navigation]);
 
   const weeklyStudyData = {
     labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    datasets: [{ data: stats.weeklyActivity.length === 7 ? stats.weeklyActivity : [0, 0, 0, 0, 0, 0, 0], color: (o = 1) => `rgba(255,107,107,${o})`, strokeWidth: 2 }],
+    datasets: [{ data: stats.weeklyActivity.length === 7 ? stats.weeklyActivity : [0, 0, 0, 0, 0, 0, 0], color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2 }],
   };
-  const chartCfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(255,107,107,${o})`, strokeWidth: 2, barPercentage: 0.5, useShadowColorFromDataset: false, decimalPlaces: 0, labelColor: () => colors.textMuted };
+  const chartCfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2, barPercentage: 0.5, useShadowColorFromDataset: false, decimalPlaces: 0, labelColor: () => colors.textMuted };
 
   const hPad = horizontalPadding();
   const maxW = contentMaxWidth();
@@ -249,24 +246,6 @@ export function HomeScreen({ navigation }: Props) {
             <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => navigation.navigate("Search")} accessibilityLabel="Search cards" accessibilityRole="button">
               <SearchIcon size={16} color={colors.textSecondary} />
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => navigation.navigate("Settings")} accessibilityLabel="Settings" accessibilityRole="button">
-              <Settings size={18} color={colors.textSecondary} />
-            </TouchableOpacity>
-            <View style={styles.dropdownContainer}>
-              <TouchableOpacity style={[styles.dropdownButton, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => setShowDropdown(!showDropdown)} accessibilityLabel="Select course" accessibilityRole="button">
-                <Text style={{ fontSize: t.small, fontWeight: "700", color: colors.accent, marginRight: 6 }} numberOfLines={1}>{selectedCourse}</Text>
-                <ChevronDown size={14} color={colors.accent} />
-              </TouchableOpacity>
-              {showDropdown && (
-                <View style={[styles.dropdownMenu, { backgroundColor: colors.bgCard, ...colors.cardShadowLg }]}>
-                  {courses.map((c) => (
-                    <TouchableOpacity key={c} style={[styles.dropdownItem, { borderBottomColor: colors.borderLight }]} onPress={() => { setSelectedCourse(c); setShowDropdown(false); }}>
-                      <Text style={{ fontSize: t.small, color: c === selectedCourse ? colors.accent : colors.text, fontWeight: c === selectedCourse ? "700" : "500" }} numberOfLines={1}>{c}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
           </View>
         </View>
 
@@ -275,13 +254,13 @@ export function HomeScreen({ navigation }: Props) {
           <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.accent, letterSpacing: 2, textTransform: "uppercase", marginBottom: 8 }}>
             YOUR DASHBOARD
           </Text>
-          <Text style={{ fontSize: t.pageTitle + 2, fontWeight: "900", color: colors.text, letterSpacing: -0.5 }}>
+          <Text style={{ fontSize: t.pageTitle, fontWeight: "900", color: colors.text, letterSpacing: -0.5 }}>
             Keep learning,{"\n"}keep growing
           </Text>
         </View>
       </LinearGradient>
 
-      <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: hPad, paddingTop: 20, paddingBottom: 120, alignSelf: "center", width: "100%", maxWidth: maxW }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await loadStats(); setRefreshing(false); }} tintColor={colors.accent} />}>
+      <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: hPad, paddingTop: 20, paddingBottom: 120, alignSelf: "center", width: "100%", maxWidth: maxW }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await loadStats(); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}>
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.accent} />
@@ -336,7 +315,7 @@ export function HomeScreen({ navigation }: Props) {
             {/* Memory Health */}
             <View style={styles.section}>
               <View style={[styles.healthCard, isTablet && { padding: scale(24) }, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-                <MemoryHealthCircle score={stats.memoryHealthScore} size={healthSize} t={t} colors={colors} />
+                <MemoryHealthCircle score={stats.memoryHealthScore} t={t} colors={colors} />
                 <View style={styles.healthInfo}>
                   <Text style={{ fontSize: t.label, color: colors.textSecondary, fontWeight: "600", marginBottom: 4 }}>
                     {stats.memoryHealthScore >= 80 ? "Excellent retention!" : stats.memoryHealthScore >= 60 ? "Good, keep going!" : "Needs improvement"}
@@ -348,7 +327,7 @@ export function HomeScreen({ navigation }: Props) {
 
             {/* Volatile Topics */}
             <View style={styles.section}>
-              <VolatileTopicsCircle high={stats.volatileCards.high} moderate={stats.volatileCards.moderate} low={stats.volatileCards.low} size={volatileSize} t={t} colors={colors} />
+              <VolatileTopicsCircle high={stats.volatileCards.high} moderate={stats.volatileCards.moderate} low={stats.volatileCards.low} t={t} colors={colors} />
             </View>
 
             {/* Expected Volatility */}
@@ -375,8 +354,8 @@ export function HomeScreen({ navigation }: Props) {
                 end={{ x: 1, y: 0 }}
                 style={styles.ctaGradient}
               >
-                <Text style={{ fontSize: t.body, fontWeight: "800", color: "#FFF", letterSpacing: 0.5 }}>Start Studying</Text>
-                <ArrowRight size={18} color="#FFF" style={{ marginLeft: 8 }} />
+                <Text style={{ fontSize: t.body, fontWeight: "800", color: colors.textInverse, letterSpacing: 0.5 }}>Start Studying</Text>
+                <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />
               </LinearGradient>
             </TouchableOpacity>
           </>
@@ -415,7 +394,7 @@ const styles = StyleSheet.create({
   healthInfo: { flex: 1, marginLeft: 20 },
   volatileContainer: { borderRadius: 20, padding: 20 },
   volatileSectionTitle: { fontWeight: "800", marginBottom: 4 },
-  volatileSubtitle: { marginBottom: 16, lineHeight: 18 },
+  volatileSubtitle: { marginBottom: 16 },
   volatileCircleWrapper: { alignItems: "center", justifyContent: "center", position: "relative", marginBottom: 16 },
   volatileCenterText: { position: "absolute", alignItems: "center" },
   volatileLegend: { gap: 10 },

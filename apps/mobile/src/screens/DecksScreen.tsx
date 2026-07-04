@@ -4,9 +4,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { api, clearToken } from "../api";
+import { api } from "../api";
 import type { RootStackParamList, TabParamList } from "../App";
-import { Settings, Layers, BookOpen, ChevronRight, Search as SearchIcon } from "lucide-react-native";
+import { Layers, BookOpen, ChevronRight, Search as SearchIcon } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { useTheme } from "../hooks/useTheme";
 
@@ -25,10 +25,7 @@ export function DecksScreen({ navigation }: Props) {
   async function load() {
     try { setLoading(true); setMyDecks(await api.myDecks()); } catch (e: any) { Alert.alert("Failed to load decks", e?.message ?? "Unknown error"); } finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, []);
   useEffect(() => { const u = navigation.addListener("focus", load); return u; }, [navigation]);
-
-  async function logout() { await api.logout().catch(() => {}); await clearToken(); navigation.getParent()?.reset({ index: 0, routes: [{ name: "Login" }] }); }
 
   const hPad = horizontalPadding();
   const maxW = contentMaxWidth();
@@ -54,7 +51,7 @@ export function DecksScreen({ navigation }: Props) {
           <View style={{ flex: 1, marginRight: 16 }}>
             <Text style={{ fontSize: t.heading, fontWeight: "700", color: colors.text, marginBottom: 6, letterSpacing: -0.2 }} numberOfLines={2}>{deck.title}</Text>
             {deck.description ? (
-              <Text style={{ fontSize: t.caption, color: colors.textMuted, lineHeight: 18 }} numberOfLines={2}>{deck.description}</Text>
+              <Text style={{ fontSize: t.caption, color: colors.textMuted, lineHeight: t.caption * 1.5 }} numberOfLines={2}>{deck.description}</Text>
             ) : null}
           </View>
           <View style={{ alignItems: "center", gap: 8 }}>
@@ -94,16 +91,10 @@ export function DecksScreen({ navigation }: Props) {
           <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} onPress={() => navigation.navigate("Search")} accessibilityLabel="Search cards" accessibilityRole="button">
             <SearchIcon size={16} color={colors.textSecondary} />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} onPress={() => navigation.navigate("Settings")} accessibilityLabel="Settings" accessibilityRole="button">
-            <Settings size={18} color={colors.textSecondary} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.logoutButton, { backgroundColor: colors.bgCard, ...colors.cardShadow }]} onPress={logout} accessibilityLabel="Logout" accessibilityRole="button">
-            <Text style={{ fontSize: t.small, color: colors.textMuted, fontWeight: "600" }}>Logout</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.accent} />}>
+      <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingTop: 16, paddingBottom: 120 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await load(); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}>
         {loading ? (
           <View style={styles.emptyContainer}>
             <ActivityIndicator size="large" color={colors.accent} />
@@ -113,7 +104,7 @@ export function DecksScreen({ navigation }: Props) {
           <View style={[styles.emptyCard, { backgroundColor: colors.accentLight }]}>
             <View style={{ flex: 1, marginRight: 16 }}>
               <Text style={{ fontSize: t.cardQuestion, fontWeight: "700", color: colors.text, marginBottom: 6 }}>Your library is empty</Text>
-              <Text style={{ fontSize: t.caption, color: colors.textSecondary, lineHeight: 20 }}>Add decks from the catalog to start building your study collection.</Text>
+              <Text style={{ fontSize: t.caption, color: colors.textSecondary, lineHeight: t.caption * 1.5 }}>Add decks from the catalog to start building your study collection.</Text>
               <TouchableOpacity style={{ marginTop: 14, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: colors.accent, alignSelf: "flex-start" }} onPress={() => navigation.navigate("Browse" as any)} accessibilityLabel="Browse catalog" accessibilityRole="button">
                 <Text style={{ fontSize: t.small, fontWeight: "700", color: colors.textInverse }}>Browse Catalog</Text>
               </TouchableOpacity>

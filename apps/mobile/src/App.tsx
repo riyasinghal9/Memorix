@@ -54,7 +54,7 @@ const Tab = createBottomTabNavigator<TabParamList>();
 
 function TabIcon({ name, focused }: { name: string; focused: boolean }) {
   const { colors } = useTheme();
-  const color = focused ? "#FFF" : colors.textMuted;
+  const color = focused ? colors.textInverse : colors.textMuted;
   const size = 20;
   const strokeWidth = focused ? 2.5 : 1.8;
 
@@ -64,7 +64,7 @@ function TabIcon({ name, focused }: { name: string; focused: boolean }) {
       case "Browse": return <Search size={size} color={color} strokeWidth={strokeWidth} />;
       case "Deck": return <Layers size={size} color={color} strokeWidth={strokeWidth} />;
       case "Create": return <PlusCircle size={size} color={color} strokeWidth={strokeWidth} />;
-      case "Saved": return <Bookmark size={size} color={focused ? "#FFF" : colors.textMuted} fill={focused ? "#FFF" : "none"} strokeWidth={strokeWidth} />;
+      case "Saved": return <Bookmark size={size} color={color} fill={focused ? colors.textInverse : "none"} strokeWidth={strokeWidth} />;
       default: return <View style={{ width: size, height: size }} />;
     }
   })();
@@ -104,12 +104,12 @@ function MainTabNavigator() {
           bottom: Platform.OS === "ios" ? 28 : 16,
           left: 20,
           right: 20,
-          backgroundColor: isDark ? colors.bgCard : "#FFF",
+          backgroundColor: colors.bgCard,
           borderTopWidth: 0,
           borderRadius: 24,
           height: isTablet ? 72 : 64,
           paddingBottom: 0,
-          shadowColor: "#000",
+          shadowColor: colors.shadowColor,
           shadowOffset: { width: 0, height: 8 },
           shadowOpacity: isDark ? 0.4 : 0.12,
           shadowRadius: 24,

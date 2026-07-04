@@ -71,7 +71,7 @@ export function MenuModal({ visible, onClose, onLogout, onNavigate, selectedCour
             <View style={{ position: "relative" }}>
               <View style={[s.avatar, { backgroundColor: "#FFF", borderWidth: 3, borderColor: colors.gold }]}><Text style={{ fontSize: t.pageTitle, fontWeight: "700", color: colors.accent }}>{initial()}</Text></View>
               {user?.tier === "PRO"
-                ? <View style={[s.proBadge, { backgroundColor: colors.gold }]}><Text style={{ fontSize: t.tiny, fontWeight: "800", color: "#333" }}>PRO</Text></View>
+                ? <View style={[s.proBadge, { backgroundColor: colors.gold }]}><Text style={{ fontSize: t.tiny, fontWeight: "800", color: colors.text }}>PRO</Text></View>
                 : <View style={[s.freeBadge, { backgroundColor: "#FFF" }]}><Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.accent }}>FREE</Text></View>}
             </View>
             <View style={{ marginLeft: 16, flex: 1 }}>

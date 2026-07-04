@@ -80,6 +80,11 @@ model Card {
   category      String         @default("factual")
   clozeText     String?
   personalNote  String?
+  explanation   String?
+  difficulty    Int            @default(0)
+  subjectId     String?
+  topicId       String?
+  subtopicId    String?
   cardStatus    String         @default("DRAFT")
   rejectionTag  String?
   rejectionNote String?

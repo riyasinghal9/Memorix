@@ -31,21 +31,21 @@ export function SavedScreen() {
   const [removing, setRemoving] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       setItems(await api.getBookmarks());
     } catch (e: any) {
       Alert.alert("Failed to load", e?.message ?? "Unknown error");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => { load(); }, []);
 
   const navigation = useNavigation();
-  useEffect(() => { const u = navigation.addListener("focus", load); return u; }, [navigation, load]);
+  useEffect(() => { const u = navigation.addListener("focus", () => load(true)); return u; }, [navigation, load]);
 
   async function handleRemove(cardId: string) {
     setRemoving(cardId);
@@ -73,7 +73,7 @@ export function SavedScreen() {
           width: "100%",
           maxWidth: maxW,
         }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} tintColor={colors.accent} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await load(true); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}
       >
         {/* Header */}
         <View style={s.headerRow}>
@@ -98,7 +98,7 @@ export function SavedScreen() {
             <Text style={{ fontSize: t.sectionTitle, fontWeight: "700", color: colors.text, marginBottom: 6 }}>
               Nothing saved yet
             </Text>
-            <Text style={{ fontSize: t.body, color: colors.textMuted, lineHeight: 22 }}>
+            <Text style={{ fontSize: t.body, color: colors.textMuted, lineHeight: t.body * 1.5 }}>
               Swipe down on a card while studying to bookmark it for later review.
             </Text>
           </View>
@@ -190,14 +190,12 @@ const s = StyleSheet.create({
   },
   cardFront: {
     fontWeight: "600",
-    lineHeight: 22,
   },
   divider: {
     height: 1,
     marginVertical: 10,
   },
   cardBack: {
-    lineHeight: 20,
     opacity: 0.8,
   },
   removeBtn: {

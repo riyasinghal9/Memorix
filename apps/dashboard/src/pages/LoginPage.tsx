@@ -27,14 +27,17 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
 
   return (
     <div className="login-container">
-      <div className="login-bg-glow" />
-      <div className="login-content">
+      <div className="login-left">
+        <div className="login-bg-glow" />
         <div className="login-header">
           <div className="login-logo-mark">M</div>
           <h1 className="login-brand-name">Memorix</h1>
           <p className="login-brand-desc">Teacher Dashboard</p>
+          <p className="login-brand-tagline">Empower your teaching with smart flashcards and real-time analytics.</p>
         </div>
+      </div>
 
+      <div className="login-right">
         <form className="login-card" onSubmit={handleSubmit}>
           <div className="login-title">Sign in</div>
           <div className="login-subtitle">Enter your credentials to access the dashboard</div>
@@ -45,7 +48,6 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@memorix.app"
               required
             />
           </div>
@@ -56,7 +58,6 @@ export function LoginPage({ onLogin }: { onLogin: () => void }) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
               required
             />
           </div>

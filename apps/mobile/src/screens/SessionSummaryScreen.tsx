@@ -59,7 +59,7 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
       <ScrollView contentContainerStyle={{ paddingHorizontal: hPad, alignSelf: "center", width: "100%", maxWidth: maxW, paddingBottom: 40 }}>
         {/* Header */}
         <View style={s.headerSection}>
-          <Text style={{ fontSize: t.pageTitle + 4, fontWeight: "800", color: colors.text, letterSpacing: -0.5 }}>
+          <Text style={{ fontSize: t.heroTitle, fontWeight: "800", color: colors.text, letterSpacing: -0.5 }}>
             Session Complete
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 6 }}>{deckTitle}</Text>
@@ -67,7 +67,7 @@ export function SessionSummaryScreen({ route, navigation }: Props) {
 
         {/* Accuracy display */}
         <View style={s.accuracyContainer}>
-          <Text style={{ fontSize: t.heroTitle + 12, fontWeight: "900", color: accuracyColor }}>
+          <Text style={{ fontSize: t.splashLogo, fontWeight: "900", color: accuracyColor }}>
             {summary.accuracy}%
           </Text>
           <Text style={{ fontSize: t.caption, color: colors.textMuted, marginTop: 4 }}>Accuracy</Text>
