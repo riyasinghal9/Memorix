@@ -1,0 +1,50 @@
+{
+  "name": "@flashcards/backend",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "start:cluster": "NODE_ENV=production pm2 start ecosystem.config.cjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate-public-ids": "tsx scripts/migrate-public-ids.ts",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:seed-dashboard": "tsx scripts/seed-dashboard.ts",
+    "db:seed-governance": "tsx scripts/seed-content-governance.ts",
+    "db:seed-mbbs": "tsx scripts/seed-mbbs-subjects.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "9.0.1",
+    "@fastify/jwt": "8.0.1",
+    "@fastify/multipart": "8.3.1",
+    "@fastify/rate-limit": "^9.1.0",
+    "@fastify/static": "7.0.4",
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.2.0",
+    "@sentry/node": "^10.43.0",
+    "bcryptjs": "2.4.3",
+    "dotenv": "16.4.5",
+    "fastify": "4.28.1",
+    "node-cron": "^4.2.1",
+    "pg": "^8.20.0",
+    "resend": "^6.9.3",
+    "twilio": "^5.12.2",
+    "zod": "3.23.8"
+  },
+  "optionalDependencies": {
+    "fsevents": "^2.3.3"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "2.4.6",
+    "@types/node": "22.10.2",
+    "@types/node-cron": "^3.0.11",
+    "prisma": "^7.2.0",
+    "ts-node": "10.9.2",
+    "tsx": "4.19.2",
+    "typescript": "5.6.3"
+  }
+}

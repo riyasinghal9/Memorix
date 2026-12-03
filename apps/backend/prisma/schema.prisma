@@ -1,0 +1,359 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                      String                   @id @default(cuid())
+  email                   String                   @unique
+  passwordHash            String
+  displayName             String?
+  tier                    String                   @default("FREE")
+  role                    String                   @default("STUDENT")
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  preferredLearningTime   String?
+  preferredReviewMode     String?
+  theme                   String                   @default("light")
+  streak                  Int                      @default(0)
+  emailVerified           Boolean                  @default(false)
+  emailUnsubscribed       Boolean                  @default(false)
+  unsubscribeToken        String?                  @unique
+  phoneNumber             String?                  @unique
+  achievements            Achievement[]
+  bookmarks               Bookmark[]
+  progresses              CardProgress[]
+  comments                Comment[]
+  decks                   Deck[]                   @relation("UserDecks")
+  emailVerificationTokens EmailVerificationToken[]
+  otpTokens               OtpToken[]
+  passwordResetTokens     PasswordResetToken[]
+  refreshTokens           RefreshToken[]
+  reviewEvents            ReviewEvent[]
+}
+
+model Deck {
+  id                       String           @id @default(cuid())
+  publicId                 String           @unique @default(cuid())
+  title                    String
+  description              String?
+  tierRequired             String           @default("FREE")
+  isPublicCatalog          Boolean          @default(false)
+  ownerUserId              String?
+  createdAt                DateTime         @default(now())
+  updatedAt                DateTime         @updatedAt
+  averageRecallProbability Float?
+  totalReviews             Int              @default(0)
+  status                   String           @default("DRAFT")
+  assignedTo               String?
+  targetCardCount          Int?
+  deadline                 DateTime?
+  submittedAt              DateTime?
+  reviewedAt               DateTime?
+  reviewedBy               String?
+  rejectionReason          String?
+  subjectId                String?
+  topicId                  String?
+  subtopicId               String?
+  cards                    Card[]
+  comments                 Comment[]
+  owner                    User?            @relation("UserDecks", fields: [ownerUserId], references: [id])
+  sharedWith               DeckSharedWith[]
+  reviewEvents             ReviewEvent[]
+  tags                     Tag[]            @relation("DeckToTag")
+
+  @@index([ownerUserId])
+  @@index([tierRequired])
+  @@index([isPublicCatalog])
+  @@index([publicId])
+}
+
+model Card {
+  id            String         @id @default(cuid())
+  publicId      String         @unique @default(cuid())
+  deckId        String
+  front         String
+  back          String
+  imageUrl      String?
+  audioUrl      String?
+  cardType      String         @default("basic")
+  category      String         @default("factual")
+  clozeText     String?
+  personalNote  String?
+  explanation   String?
+  difficulty    Int            @default(0)
+  subjectId     String?
+  topicId       String?
+  subtopicId    String?
+  cardStatus    String         @default("DRAFT")
+  rejectionTag  String?
+  rejectionNote String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  bookmarks     Bookmark[]
+  deck          Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  mediaUrls     CardMedia[]
+  progress      CardProgress[]
+  versions      CardVersion[]
+  reviewEvents  ReviewEvent[]
+  tags          Tag[]          @relation("CardToTag")
+
+  @@index([deckId])
+  @@index([publicId])
+}
+
+model CardProgress {
+  id                    String    @id @default(cuid())
+  userId                String
+  cardId                String
+  easeFactor            Float     @default(2.5)
+  intervalDays          Int       @default(0)
+  repetitions           Int       @default(0)
+  dueAt                 DateTime  @default(now())
+  lastReviewedAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  difficulty            Float     @default(0.3)
+  lapseCount            Int       @default(0)
+  consecutiveCorrect    Int       @default(0)
+  totalReviews          Int       @default(0)
+  averageResponseTime   Float?
+  lastGrade             Int?
+  difficultyTrend       Float?
+  recommendedNextReview DateTime?
+  recallProbability     Float     @default(0.0)
+  forgettingFrequency   Int       @default(0)
+  examRepeatProbability Float     @default(0.0)
+  card                  Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([userId, dueAt])
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String
+  earnedAt    DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  deckId    String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+  deck      Deck     @relation(fields: [deckId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model DeckSharedWith {
+  id     String @id @default(cuid())
+  deckId String
+  userId String
+  deck   Deck   @relation(fields: [deckId], references: [id])
+}
+
+model CardMedia {
+  id       String @id @default(cuid())
+  cardId   String
+  mediaUrl String
+  card     Card   @relation(fields: [cardId], references: [id])
+}
+
+model Tag {
+  id    String @id @default(cuid())
+  name  String @unique
+  cards Card[] @relation("CardToTag")
+  decks Deck[] @relation("DeckToTag")
+}
+
+model ReviewEvent {
+  id             String   @id @default(cuid())
+  userId         String
+  cardId         String
+  deckId         String
+  grade          Int
+  responseTimeMs Int?
+  previousGrade  Int?
+  sessionId      String?
+  intervalDays   Int?
+  easeFactor     Float?
+  streakCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+  card           Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  deck           Deck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([cardId])
+  @@index([deckId])
+  @@index([createdAt])
+  @@index([userId, deckId])
+  @@index([cardId, grade])
+}
+
+model Bookmark {
+  id        String   @id @default(cuid())
+  userId    String
+  cardId    String
+  createdAt DateTime @default(now())
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([userId])
+}
+
+model CardVersion {
+  id        String   @id @default(cuid())
+  cardId    String
+  front     String
+  back      String
+  clozeText String?
+  editedAt  DateTime @default(now())
+  card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@index([cardId])
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model ContentPermission {
+  id                String   @id @default(cuid())
+  userId            String   @unique
+  canCreateContent  Boolean  @default(true)
+  canCreateCards    Boolean  @default(true)
+  canReview         Boolean  @default(false)
+  canApprove        Boolean  @default(false)
+  canPublish        Boolean  @default(false)
+  canManageTaxonomy Boolean  @default(false)
+  canManageTeam     Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Subject {
+  id           String  @id @default(cuid())
+  name         String  @unique
+  displayOrder Int     @default(0)
+  topics       Topic[]
+}
+
+model Topic {
+  id        String     @id @default(cuid())
+  name      String
+  subjectId String
+  subject   Subject    @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  subtopics Subtopic[]
+
+  @@unique([subjectId, name])
+  @@index([subjectId])
+}
+
+model Subtopic {
+  id      String @id @default(cuid())
+  name    String
+  topicId String
+  topic   Topic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([topicId, name])
+  @@index([topicId])
+}
+
+model OtpToken {
+  id           String   @id @default(cuid())
+  userId       String
+  otpHash      String
+  sessionToken String   @unique
+  attempts     Int      @default(0)
+  expiresAt    DateTime
+  used         Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([sessionToken])
+}
+
+model TeamOnboarding {
+  id                 String   @id @default(cuid())
+  inviteTokenHash    String   @unique
+  fullName           String
+  personalEmail      String   @unique
+  phoneNumber        String?
+  dateOfBirth        String?
+  currentAddress     String?
+  permanentAddress   String?
+  profilePhotoUrl    String?
+  emergencyContactName   String?
+  emergencyContactPhone  String?
+  sensitiveEncrypted String?
+  employeeId         String   @unique
+  memorixUserId      String?
+  loginEmail         String?
+  department         String?
+  designation        String?
+  joiningDate        String?
+  employmentType     String?
+  reportingManagerId String?
+  workLocation       String?
+  salaryDetailsEncrypted String?
+  role               String   @default("CONTENT_CREATOR")
+  permissions        Json     @default("{}")
+  documents          Json     @default("[]")
+  status             String   @default("INVITED")
+  personalCompletedAt DateTime?
+  verifiedAt         DateTime?
+  accountActivatedAt DateTime?
+  offboardingDate    DateTime?
+  createdBy          String
+  lastModifiedBy     String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([personalEmail])
+  @@index([status])
+  @@index([employeeId])
+}

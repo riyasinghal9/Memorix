@@ -1,0 +1,1366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Memorix — Project Summary</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+    :root {
+      --primary: #6C63FF;
+      --primary-light: #8B83FF;
+      --primary-dark: #4A42D6;
+      --accent: #FFB800;
+      --bg: #0F1117;
+      --bg-card: #1A1D2E;
+      --bg-section: #141626;
+      --text: #E8E8EC;
+      --text-muted: #8B8FA3;
+      --border: #2A2D3E;
+      --green: #22C55E;
+      --red: #EF4444;
+      --blue: #3B82F6;
+      --orange: #F97316;
+      --pink: #EC4899;
+      --cyan: #06B6D4;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    @media print {
+      body { background: #fff; color: #1a1a1a; font-size: 11px; line-height: 1.5; }
+      :root {
+        --bg: #fff; --bg-card: #f8f9fa; --bg-section: #f0f1f3;
+        --text: #1a1a1a; --text-muted: #555; --border: #ddd;
+      }
+      .cover { background: linear-gradient(135deg, #6C63FF 0%, #4A42D6 100%) !important; }
+      .page-break { page-break-before: always; }
+      .no-break { page-break-inside: avoid; }
+    }
+
+    /* ===== COVER PAGE ===== */
+    .cover {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: linear-gradient(135deg, #1a1d2e 0%, #0f1117 50%, #1a1040 100%);
+      text-align: center;
+      padding: 60px 40px;
+      position: relative;
+      overflow: hidden;
+    }
+    .cover::before {
+      content: '';
+      position: absolute;
+      width: 600px; height: 600px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(108,99,255,0.15) 0%, transparent 70%);
+      top: -100px; right: -100px;
+    }
+    .cover::after {
+      content: '';
+      position: absolute;
+      width: 400px; height: 400px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255,184,0,0.1) 0%, transparent 70%);
+      bottom: -50px; left: -50px;
+    }
+    .cover-logo {
+      font-size: 72px; font-weight: 800;
+      background: linear-gradient(135deg, var(--primary-light), var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; letter-spacing: -2px;
+      margin-bottom: 16px; position: relative; z-index: 1;
+    }
+    .cover-tagline {
+      font-size: 18px; color: var(--text-muted);
+      font-weight: 300; letter-spacing: 4px; text-transform: uppercase;
+      margin-bottom: 60px; position: relative; z-index: 1;
+    }
+    .cover-title {
+      font-size: 28px; font-weight: 600; color: var(--text);
+      margin-bottom: 8px; position: relative; z-index: 1;
+    }
+    .cover-subtitle {
+      font-size: 16px; color: var(--text-muted); font-weight: 400;
+      position: relative; z-index: 1;
+    }
+    .cover-meta {
+      margin-top: 80px; font-size: 13px; color: var(--text-muted);
+      position: relative; z-index: 1;
+    }
+    .cover-meta span { color: var(--primary-light); font-weight: 600; }
+
+    /* ===== LAYOUT ===== */
+    .container { max-width: 900px; margin: 0 auto; padding: 60px 40px; }
+
+    /* ===== TOC ===== */
+    .toc { padding: 60px 40px; max-width: 900px; margin: 0 auto; }
+    .toc h2 {
+      font-size: 28px; font-weight: 700; margin-bottom: 32px;
+      color: var(--primary-light);
+    }
+    .toc-list { list-style: none; }
+    .toc-list li {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: baseline;
+    }
+    .toc-list li a {
+      color: var(--text); text-decoration: none; font-weight: 500; font-size: 15px;
+    }
+    .toc-list li a:hover { color: var(--primary-light); }
+    .toc-list .toc-num {
+      color: var(--primary-light); font-weight: 700; margin-right: 12px; font-size: 13px;
+    }
+    .toc-section {
+      font-size: 11px; color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 2px; padding-top: 20px; border: none !important;
+      font-weight: 600;
+    }
+
+    /* ===== SECTION HEADERS ===== */
+    .section-header {
+      padding: 40px 0 20px;
+      border-bottom: 3px solid var(--primary);
+      margin-bottom: 32px;
+    }
+    .section-header h2 {
+      font-size: 32px; font-weight: 800; letter-spacing: -0.5px;
+    }
+    .section-header .section-num {
+      font-size: 13px; color: var(--primary-light); font-weight: 600;
+      text-transform: uppercase; letter-spacing: 3px; margin-bottom: 4px;
+    }
+    .section-header p {
+      color: var(--text-muted); margin-top: 8px; font-size: 15px;
+    }
+
+    h3 {
+      font-size: 20px; font-weight: 700; margin: 32px 0 16px;
+      color: var(--text); display: flex; align-items: center; gap: 10px;
+    }
+    h3 .icon { font-size: 22px; }
+
+    h4 {
+      font-size: 15px; font-weight: 600; margin: 20px 0 10px;
+      color: var(--primary-light);
+    }
+
+    p { margin-bottom: 12px; color: var(--text); }
+
+    /* ===== CARDS ===== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .card-title {
+      font-size: 16px; font-weight: 700; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 8px;
+    }
+
+    /* ===== STAT GRID ===== */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px; margin: 20px 0;
+    }
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+      text-align: center;
+    }
+    .stat-box .stat-value {
+      font-size: 28px; font-weight: 800;
+      background: linear-gradient(135deg, var(--primary-light), var(--accent));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .stat-box .stat-label {
+      font-size: 12px; color: var(--text-muted); text-transform: uppercase;
+      letter-spacing: 1px; margin-top: 4px;
+    }
+
+    /* ===== TABLES ===== */
+    table {
+      width: 100%; border-collapse: collapse; margin: 16px 0;
+      font-size: 13px;
+    }
+    th {
+      background: var(--bg-section);
+      color: var(--primary-light);
+      font-weight: 600; text-align: left;
+      padding: 10px 14px; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 1px;
+      border-bottom: 2px solid var(--border);
+    }
+    td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    tr:hover td { background: rgba(108,99,255,0.05); }
+
+    /* ===== BADGES ===== */
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .badge-purple { background: rgba(108,99,255,0.15); color: var(--primary-light); }
+    .badge-green { background: rgba(34,197,94,0.15); color: var(--green); }
+    .badge-blue { background: rgba(59,130,246,0.15); color: var(--blue); }
+    .badge-orange { background: rgba(249,115,22,0.15); color: var(--orange); }
+    .badge-red { background: rgba(239,68,68,0.15); color: var(--red); }
+    .badge-pink { background: rgba(236,72,153,0.15); color: var(--pink); }
+    .badge-cyan { background: rgba(6,182,212,0.15); color: var(--cyan); }
+
+    /* ===== FEATURE LIST ===== */
+    .feature-list {
+      list-style: none; padding: 0;
+    }
+    .feature-list li {
+      padding: 8px 0 8px 28px;
+      position: relative;
+      border-bottom: 1px solid rgba(42,45,62,0.5);
+    }
+    .feature-list li::before {
+      content: '✦';
+      position: absolute;
+      left: 0;
+      color: var(--primary-light);
+      font-size: 12px;
+    }
+
+    /* ===== TECH STACK GRID ===== */
+    .tech-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px; margin: 16px 0;
+    }
+    .tech-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      display: flex; align-items: center; gap: 12px;
+    }
+    .tech-item .tech-name {
+      font-weight: 600; font-size: 14px;
+    }
+    .tech-item .tech-desc {
+      font-size: 12px; color: var(--text-muted);
+    }
+
+    /* ===== FLOW ===== */
+    .flow {
+      display: flex; align-items: center; flex-wrap: wrap;
+      gap: 8px; margin: 16px 0;
+    }
+    .flow-step {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 13px; font-weight: 600;
+    }
+    .flow-arrow { color: var(--primary-light); font-size: 18px; }
+
+    /* ===== DIVIDER ===== */
+    .divider {
+      border: none;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+      margin: 40px 0;
+    }
+
+    /* ===== API TABLE ===== */
+    .api-method {
+      font-weight: 700; font-size: 11px;
+      padding: 2px 8px; border-radius: 4px;
+      display: inline-block; min-width: 50px; text-align: center;
+    }
+    .method-get { background: rgba(34,197,94,0.15); color: var(--green); }
+    .method-post { background: rgba(59,130,246,0.15); color: var(--blue); }
+    .method-put { background: rgba(249,115,22,0.15); color: var(--orange); }
+    .method-delete { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    code {
+      background: var(--bg-section);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      color: var(--primary-light);
+    }
+
+    .highlight-box {
+      background: linear-gradient(135deg, rgba(108,99,255,0.08), rgba(255,184,0,0.05));
+      border: 1px solid rgba(108,99,255,0.2);
+      border-radius: 12px;
+      padding: 24px;
+      margin: 20px 0;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 700px) {
+      .two-col { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<div class="cover">
+  <div class="cover-logo">Memorix</div>
+  <div class="cover-tagline">Your Rank Remembers What You Forget</div>
+  <div class="cover-title">Complete Project Summary</div>
+  <div class="cover-subtitle">Mobile App &bull; Admin Dashboard &bull; Backend API</div>
+  <div class="cover-meta">
+    Cross-platform Spaced Repetition Flashcard Platform<br/>
+    <span>React Native</span> &bull; <span>Fastify</span> &bull; <span>Prisma</span> &bull; <span>React + Vite</span><br/><br/>
+    April 2026
+  </div>
+</div>
+
+<!-- ==================== TABLE OF CONTENTS ==================== -->
+<div class="page-break"></div>
+<div class="toc">
+  <h2>Table of Contents</h2>
+  <ol class="toc-list">
+    <li class="toc-section">Overview</li>
+    <li><a href="#s1"><span class="toc-num">01</span> Project Overview & Architecture</a></li>
+    <li><a href="#s2"><span class="toc-num">02</span> Tech Stack Summary</a></li>
+    <li class="toc-section">Mobile Application</li>
+    <li><a href="#s3"><span class="toc-num">03</span> Mobile App — Screens & Features</a></li>
+    <li><a href="#s4"><span class="toc-num">04</span> Mobile App — Components & Hooks</a></li>
+    <li class="toc-section">Admin Dashboard</li>
+    <li><a href="#s5"><span class="toc-num">05</span> Dashboard — Analytics Pages</a></li>
+    <li><a href="#s6"><span class="toc-num">06</span> Dashboard — Content & Admin</a></li>
+    <li class="toc-section">Backend</li>
+    <li><a href="#s7"><span class="toc-num">07</span> Backend — API Endpoints</a></li>
+    <li><a href="#s8"><span class="toc-num">08</span> Backend — Database Schema</a></li>
+    <li><a href="#s9"><span class="toc-num">09</span> Spaced Repetition Algorithm (SM-5)</a></li>
+    <li><a href="#s10"><span class="toc-num">10</span> Authentication & Security</a></li>
+    <li><a href="#s11"><span class="toc-num">11</span> Infrastructure & Services</a></li>
+  </ol>
+</div>
+
+<!-- ==================== SECTION 1: OVERVIEW ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s1">
+  <div class="section-header">
+    <div class="section-num">Section 01</div>
+    <h2>Project Overview & Architecture</h2>
+    <p>A cross-platform spaced repetition flashcard platform for medical exam preparation</p>
+  </div>
+
+  <div class="highlight-box">
+    <p><strong>Memorix</strong> is a full-stack spaced repetition flashcard application designed for medical students preparing for competitive exams (INICET, NEET PG, FMGE, INI CET, NEXT). It combines an <strong>SM-5 based adaptive learning algorithm</strong>, <strong>rich media flashcards</strong>, <strong>advanced analytics</strong>, and a <strong>content governance pipeline</strong> into a unified platform.</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-box">
+      <div class="stat-value">3</div>
+      <div class="stat-label">Applications</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value">14</div>
+      <div class="stat-label">Route Modules</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value">60+</div>
+      <div class="stat-label">API Endpoints</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value">14</div>
+      <div class="stat-label">Dashboard Pages</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value">11</div>
+      <div class="stat-label">Mobile Screens</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-value">11</div>
+      <div class="stat-label">Database Models</div>
+    </div>
+  </div>
+
+  <h3>🏗️ Monorepo Architecture</h3>
+  <p>Memorix is organized as an <strong>npm workspaces monorepo</strong> with three apps and a shared package:</p>
+
+  <table>
+    <thead>
+      <tr><th>Workspace</th><th>Path</th><th>Description</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="badge badge-purple">Mobile</span></td>
+        <td><code>apps/mobile</code></td>
+        <td>React Native (Expo 54) — iOS & Android flashcard app</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-blue">Dashboard</span></td>
+        <td><code>apps/dashboard</code></td>
+        <td>React + Vite — Admin analytics & content ops panel</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-green">Backend</span></td>
+        <td><code>apps/backend</code></td>
+        <td>Fastify REST API + Prisma ORM + SQLite</td>
+      </tr>
+      <tr>
+        <td><span class="badge badge-orange">Shared</span></td>
+        <td><code>packages/shared</code></td>
+        <td>Shared TypeScript DTOs & type contracts</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>👥 User Roles</h3>
+  <table>
+    <thead><tr><th>Role</th><th>Access</th><th>Capabilities</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge badge-cyan">STUDENT</span></td><td>Mobile App</td><td>Study flashcards, track progress, earn achievements</td></tr>
+      <tr><td><span class="badge badge-orange">CREATOR</span></td><td>Mobile + Dashboard (Content)</td><td>Create & submit decks for review</td></tr>
+      <tr><td><span class="badge badge-purple">CONTENT_LEAD</span></td><td>Full Dashboard</td><td>Review/approve decks, analytics, creator management</td></tr>
+      <tr><td><span class="badge badge-red">ADMIN</span></td><td>Full Access</td><td>Everything + user management + role assignment</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ==================== SECTION 2: TECH STACK ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s2">
+  <div class="section-header">
+    <div class="section-num">Section 02</div>
+    <h2>Tech Stack Summary</h2>
+    <p>Technologies and libraries powering each application</p>
+  </div>
+
+  <h3>📱 Mobile App</h3>
+  <div class="tech-grid">
+    <div class="tech-item"><div><div class="tech-name">React Native 0.81</div><div class="tech-desc">Cross-platform mobile framework</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo 54</div><div class="tech-desc">Managed workflow & native modules</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">React Navigation 7</div><div class="tech-desc">Stack + Bottom Tab navigation</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">React Native Chart Kit</div><div class="tech-desc">Charts & graphs</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo Audio</div><div class="tech-desc">Audio recording & playback</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo Secure Store</div><div class="tech-desc">Encrypted token storage</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo Image Manipulator</div><div class="tech-desc">Image compression & resize</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">NetInfo</div><div class="tech-desc">Network state for offline sync</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo Sensors</div><div class="tech-desc">Accelerometer shake detection</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Expo Screen Capture</div><div class="tech-desc">Screenshot prevention</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Sentry (React Native)</div><div class="tech-desc">Error & crash tracking</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Lucide Icons</div><div class="tech-desc">Icon library</div></div></div>
+  </div>
+
+  <h3>📊 Admin Dashboard</h3>
+  <div class="tech-grid">
+    <div class="tech-item"><div><div class="tech-name">React 18</div><div class="tech-desc">UI framework</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Vite 5</div><div class="tech-desc">Build tool & dev server</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">React Router DOM 6</div><div class="tech-desc">Client-side routing</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Recharts 2</div><div class="tech-desc">Bar, Line, Area, Pie charts</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Lucide React</div><div class="tech-desc">Icon library</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">TypeScript 5.6</div><div class="tech-desc">Static typing</div></div></div>
+  </div>
+
+  <h3>⚙️ Backend API</h3>
+  <div class="tech-grid">
+    <div class="tech-item"><div><div class="tech-name">Fastify 4</div><div class="tech-desc">High-performance REST framework</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Prisma 7</div><div class="tech-desc">Database ORM + migrations</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">SQLite</div><div class="tech-desc">Database (better-sqlite3 / libsql)</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Zod</div><div class="tech-desc">Schema validation</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">JWT (@fastify/jwt)</div><div class="tech-desc">Authentication tokens (HS256)</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">bcryptjs</div><div class="tech-desc">Password hashing (12 rounds)</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Resend</div><div class="tech-desc">Transactional email service</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Twilio</div><div class="tech-desc">SMS OTP / 2FA</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">node-cron</div><div class="tech-desc">Scheduled jobs</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">Sentry</div><div class="tech-desc">Error tracking</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">PM2</div><div class="tech-desc">Cluster mode deployment</div></div></div>
+    <div class="tech-item"><div><div class="tech-name">@fastify/rate-limit</div><div class="tech-desc">API rate limiting</div></div></div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 3: MOBILE SCREENS ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s3">
+  <div class="section-header">
+    <div class="section-num">Section 03</div>
+    <h2>Mobile App — Screens & Features</h2>
+    <p>React Native app with 11 screens, offline sync, and swipe-based study</p>
+  </div>
+
+  <h3>🧭 Navigation Structure</h3>
+  <div class="card">
+    <p><strong>Root Stack Navigator</strong> contains: Splash → Login → Main Tabs + Modal Screens</p>
+    <p><strong>Bottom Tab Navigator (5 tabs):</strong></p>
+    <div class="flow">
+      <div class="flow-step">🏠 Home</div>
+      <div class="flow-step">🔍 Browse</div>
+      <div class="flow-step">📚 Decks</div>
+      <div class="flow-step">✏️ Create</div>
+      <div class="flow-step">🔖 Saved</div>
+    </div>
+    <p style="margin-top:12px"><strong>Modal Stack Screens:</strong> Deck Detail, Edit Deck, Study, Settings, Search, Session Summary</p>
+  </div>
+
+  <hr class="divider"/>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">🚀 Splash Screen</div>
+      <ul class="feature-list">
+        <li>"Memorix" branding with animated tagline</li>
+        <li>Auto-navigates to Login after 3 seconds</li>
+        <li>Responsive typography for all device sizes</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">🔐 Login Screen</div>
+      <ul class="feature-list">
+        <li>Login / Register / Forgot Password modes</li>
+        <li>2FA OTP verification (6-digit SMS)</li>
+        <li>OTP resend with 60-second cooldown</li>
+        <li>Visual form validation & feedback</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card no-break">
+    <div class="card-title">🏠 Home Screen</div>
+    <p>The main dashboard for students with real-time learning analytics:</p>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="stat-value" style="font-size:20px">📈</div><div class="stat-label">Current Streak</div></div>
+      <div class="stat-box"><div class="stat-value" style="font-size:20px">🧠</div><div class="stat-label">Memory Health %</div></div>
+      <div class="stat-box"><div class="stat-value" style="font-size:20px">🔥</div><div class="stat-label">Volatile Topics</div></div>
+      <div class="stat-box"><div class="stat-value" style="font-size:20px">📊</div><div class="stat-label">7-Day Projection</div></div>
+    </div>
+    <ul class="feature-list">
+      <li>Circular progress indicator for Memory Health Score (0-100%)</li>
+      <li>Weekly/monthly cards reviewed counters</li>
+      <li>Volatile topics distribution (high/moderate/low)</li>
+      <li>Expected volatility line graph (7-day projection)</li>
+      <li>Course selector dropdown & settings menu modal</li>
+    </ul>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">🔍 Browse Screen</div>
+      <ul class="feature-list">
+        <li>Public deck catalog with tier badges</li>
+        <li>Course filter pills (INICET, NEET PG, FMGE, etc.)</li>
+        <li>Search bar for deck names</li>
+        <li>"Add to My Decks" clone functionality</li>
+        <li>Pull-to-refresh support</li>
+        <li>Responsive grid layout (1-2 columns)</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">📚 Decks Screen</div>
+      <ul class="feature-list">
+        <li>Personal deck library with search</li>
+        <li>Deck count header</li>
+        <li>Settings, Search, & Logout buttons</li>
+        <li>Empty state → "Browse Catalog" CTA</li>
+        <li>Grid-based responsive layout</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card no-break">
+    <div class="card-title">✏️ Create Screen</div>
+    <p>Two-tab interface for content creation:</p>
+    <div class="two-col">
+      <div>
+        <h4>Tab 1: New Deck</h4>
+        <ul class="feature-list">
+          <li>Title + description form</li>
+          <li>Immediate creation & navigation</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Tab 2: Flashcards</h4>
+        <ul class="feature-list">
+          <li><strong>Basic Q&A:</strong> Front & back text</li>
+          <li><strong>Cloze cards:</strong> <code>{{blank}}</code> markers</li>
+          <li>Category: Factual vs. Conceptual</li>
+          <li>Image upload with compression</li>
+          <li>Audio recording (HIGH_QUALITY)</li>
+          <li>Formatting: bold, italic, underline, highlight, strikethrough, code</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="card no-break">
+    <div class="card-title">🎴 Study Screen <span class="badge badge-purple">Core Feature</span></div>
+    <p>The most complex screen — Tinder-style swipe-to-grade flashcard study session:</p>
+    <ul class="feature-list">
+      <li><strong>Swipe Left:</strong> Again (Grade 1) — reset card</li>
+      <li><strong>Swipe Slight-Left:</strong> Hard (Grade 3) — shorter interval</li>
+      <li><strong>Swipe Right:</strong> Good (Grade 4) — standard SM-5</li>
+      <li><strong>Swipe Far-Right:</strong> Easy (Grade 5) — extended interval</li>
+      <li><strong>Swipe Down:</strong> Bookmark card for later</li>
+      <li><strong>Swipe Up:</strong> Undo last grade</li>
+      <li>Double-tap to reveal answer</li>
+      <li>Animated card rotation following gesture direction</li>
+      <li>Offline grade queuing (syncs on reconnect)</li>
+      <li>Rich media: images, audio playback, cloze blanks</li>
+      <li>Session ID tracking & response time measurement</li>
+      <li>Gesture hints for first 25 cards (persisted)</li>
+    </ul>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">📊 Session Summary</div>
+      <ul class="feature-list">
+        <li>Accuracy % (color-coded)</li>
+        <li>Cards reviewed, duration, avg response time</li>
+        <li>Grade breakdown bar chart + legend</li>
+        <li>"Needs Review" cards list (Again)</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">📋 Deck Detail Screen</div>
+      <ul class="feature-list">
+        <li>Memory health circle + decay curve</li>
+        <li>Card status bar (New/Learning/Review/Mastered)</li>
+        <li>Card list with flip-to-reveal</li>
+        <li>Share deck via email</li>
+        <li>Edit/Delete actions (owner only)</li>
+        <li>Screen capture prevention</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">🔎 Search Screen</div>
+      <ul class="feature-list">
+        <li>Debounced search (500ms)</li>
+        <li>Card ID detection (6-char pattern)</li>
+        <li>Category pills (Factual/Conceptual)</li>
+        <li>Expandable results (front → back)</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">🔖 Saved Screen</div>
+      <ul class="feature-list">
+        <li>Bookmarked cards from all decks</li>
+        <li>Deck label for context</li>
+        <li>Remove bookmark action</li>
+        <li>Empty state with instructions</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card no-break">
+    <div class="card-title">⚙️ Settings Screen</div>
+    <div class="two-col">
+      <div>
+        <h4>Profile & Preferences</h4>
+        <ul class="feature-list">
+          <li>Display name, email, tier badge</li>
+          <li>Learning time preference</li>
+          <li>Review mode selection</li>
+          <li>Theme: Light / Dark / Auto</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Security & Achievements</h4>
+        <ul class="feature-list">
+          <li>Change password</li>
+          <li>2FA phone setup with OTP</li>
+          <li>Account deletion</li>
+          <li>Earned vs. available badges</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 4: MOBILE COMPONENTS & HOOKS ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s4">
+  <div class="section-header">
+    <div class="section-num">Section 04</div>
+    <h2>Mobile App — Components & Hooks</h2>
+    <p>Reusable components, custom hooks, and offline architecture</p>
+  </div>
+
+  <h3>🧩 Key Components</h3>
+
+  <table>
+    <thead><tr><th>Component</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><strong>FormattingToolbar</strong></td><td>6-button rich text toolbar (bold, italic, underline, highlight, strikethrough, code)</td></tr>
+      <tr><td><strong>RichText</strong></td><td>Markdown-lite renderer — parses <code>**bold**</code>, <code>*italic*</code>, <code>__underline__</code>, <code>==highlight==</code>, <code>~~strike~~</code>, <code>`code`</code></td></tr>
+      <tr><td><strong>MenuModal</strong></td><td>Animated sidebar with user profile, course selector, FAQ, contact, share, piracy report</td></tr>
+      <tr><td><strong>AddCardSection</strong></td><td>Card creation with image picker, audio recorder, formatting toolbar, type & category selectors</td></tr>
+      <tr><td><strong>CardListSection</strong></td><td>Flip-animated card list with inline edit, long-press actions, owner-only controls</td></tr>
+      <tr><td><strong>MemoryGraphSection</strong></td><td>Memory health circle, card status bar, volatile donut chart, expected decay line chart</td></tr>
+      <tr><td><strong>ShareSection</strong></td><td>Email-based deck sharing with live shared-users list</td></tr>
+    </tbody>
+  </table>
+
+  <h3>🪝 Custom Hooks</h3>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">useTheme</div>
+      <p>Light/Dark theme context provider with automatic time-based switching (6AM day / 6PM night). Provides full color token set.</p>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">useResponsive</div>
+      <p>Device-aware scaling — classifies Phone (&lt;600pt), Tablet, Large Tablet. Provides <code>scale()</code>, <code>fontScale()</code>, typography presets, grid columns.</p>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">useShake</div>
+      <p>Accelerometer-based shake detection (1.8G threshold). Configurable shake count and timeout with callback.</p>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">usePreventScreenshots</div>
+      <p>Wraps <code>expo-screen-capture</code> to block screenshots and screen recording on study screens.</p>
+    </div>
+  </div>
+
+  <h3>📡 Offline Architecture</h3>
+  <div class="card">
+    <div class="card-title">Offline Grade Queue</div>
+    <p>When the device is offline, study grades are queued to <strong>AsyncStorage</strong> and automatically synced when connectivity returns:</p>
+    <ul class="feature-list">
+      <li><code>queueGrade()</code> — stores cardId, grade, responseTimeMs, sessionId, timestamp</li>
+      <li><code>flushQueue()</code> — batch-submits queued grades on reconnect</li>
+      <li><code>useOfflineSync()</code> hook — monitors network via NetInfo</li>
+      <li>Partial failure resilience — failed items are re-queued</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== SECTION 5: DASHBOARD ANALYTICS ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s5">
+  <div class="section-header">
+    <div class="section-num">Section 05</div>
+    <h2>Dashboard — Analytics Pages</h2>
+    <p>9 analytics views for learning intelligence, powered by Recharts</p>
+  </div>
+
+  <div class="card no-break">
+    <div class="card-title">📊 Overview Page <span class="badge badge-green">/</span></div>
+    <ul class="feature-list">
+      <li>8 stat cards: Total Users, Daily/Weekly Active, Total Reviews, 24h Reviews, Retention Rate, Total Decks, Total Cards</li>
+      <li>7-day Retention Trend (line chart)</li>
+      <li>Grade Distribution (pie chart — Again/Hard/Good/Easy)</li>
+      <li>Weakest Topics section</li>
+    </ul>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">🔥 Weakness Heatmap <span class="badge badge-orange">/weakness</span></div>
+      <ul class="feature-list">
+        <li>Color-coded grid (red/yellow/green)</li>
+        <li>Per-card weakness score</li>
+        <li>Retention % & review count</li>
+        <li>Filterable by deck</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">🧠 Forgettability Index <span class="badge badge-red">/forgettability</span></div>
+      <ul class="feature-list">
+        <li>Memory instability detection</li>
+        <li>Severity: Critical / High / Moderate / Low</li>
+        <li>Top 20 forgettable concepts bar chart</li>
+        <li>Good/Easy → Again transitions tracking</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">📈 Retention Rates <span class="badge badge-green">/retention</span></div>
+      <ul class="feature-list">
+        <li>Horizontal bar chart per deck</li>
+        <li>Grade breakdown (Again/Hard/Good/Easy %)</li>
+        <li>Total reviews per deck</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">⏱️ Recall Latency <span class="badge badge-blue">/latency</span></div>
+      <ul class="feature-list">
+        <li>Response speed analysis per card</li>
+        <li>Memory Strength: Strong (&lt;1.5s) / Moderate / Weak / Very Weak (&gt;5s)</li>
+        <li>Slowest concept ranking</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">🎯 Mastery Tracking <span class="badge badge-purple">/mastery</span></div>
+      <ul class="feature-list">
+        <li>Attempts-to-mastery per card</li>
+        <li>Mastered vs. Not Mastered counts</li>
+        <li>Avg reviews per card</li>
+        <li>Difficulty & consecutive correct</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">✅ Card Quality <span class="badge badge-cyan">/card-quality</span></div>
+      <ul class="feature-list">
+        <li>Detect problematic flashcards</li>
+        <li>Quality score (worst-first ranking)</li>
+        <li>Error rate, avg latency, variance</li>
+        <li>Automatic flag reasons</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card no-break">
+      <div class="card-title">👥 Cohort Comparison <span class="badge badge-pink">/cohort</span></div>
+      <ul class="feature-list">
+        <li>Student segmentation: Strong (≥70%) / Moderate / Weak (&lt;40%)</li>
+        <li>Pie chart of segment distribution</li>
+        <li>Per-student metrics table</li>
+      </ul>
+    </div>
+    <div class="card no-break">
+      <div class="card-title">💡 Engagement <span class="badge badge-orange">/engagement</span></div>
+      <ul class="feature-list">
+        <li>8 engagement stat cards</li>
+        <li>30-day daily review area chart</li>
+        <li>Grade distribution progress bars</li>
+        <li>Platform summary stats</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 6: DASHBOARD CONTENT & ADMIN ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s6">
+  <div class="section-header">
+    <div class="section-num">Section 06</div>
+    <h2>Dashboard — Content Operations & Admin</h2>
+    <p>Content governance pipeline, creator management, and user administration</p>
+  </div>
+
+  <h3>📋 Content Deck Pipeline</h3>
+  <div class="card">
+    <p>Full governance workflow for flashcard quality assurance:</p>
+    <div class="flow">
+      <div class="flow-step" style="border-color: var(--text-muted)">DRAFT</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color: var(--blue)">SUBMITTED</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color: var(--orange)">UNDER REVIEW</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color: var(--green)">APPROVED</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step" style="border-color: var(--primary)">PUBLISHED</div>
+    </div>
+    <div style="margin-top: 8px; margin-left: 250px">
+      <span class="flow-arrow" style="margin-left: 60px">↘</span>
+      <span class="flow-step" style="border-color: var(--red)">REJECTED</span>
+    </div>
+
+    <h4 style="margin-top: 20px">Rejection Tags</h4>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;">
+      <span class="badge badge-red">AMBIGUOUS_FRAMING</span>
+      <span class="badge badge-red">MULTI_CONCEPT</span>
+      <span class="badge badge-red">INCOMPLETE_ANSWER</span>
+      <span class="badge badge-red">SOP_VIOLATION</span>
+      <span class="badge badge-red">TAG_MISMATCH</span>
+      <span class="badge badge-red">CLINICAL_INACCURACY</span>
+    </div>
+  </div>
+
+  <h3>📝 Review Queue Page</h3>
+  <div class="card">
+    <ul class="feature-list">
+      <li>Two-panel interface: Deck queue list + card-by-card reviewer</li>
+      <li><strong>5-point verification checklist:</strong> Single concept, Clear framing, Complete answer, SOP format, Clinical accuracy</li>
+      <li>Per-card approve/reject with rejection reason</li>
+      <li>Deck-level batch approve/reject actions</li>
+    </ul>
+  </div>
+
+  <h3>👨‍💻 Creator Management</h3>
+  <div class="card">
+    <ul class="feature-list">
+      <li>Total Creators, Decks Created, Cards, Approval Rate stats</li>
+      <li>Creator table: email, role, join date, deck/card counts</li>
+      <li>Approved/rejected breakdown with progress bar</li>
+    </ul>
+  </div>
+
+  <h3>🔧 Admin Users Page <span class="badge badge-red">ADMIN Only</span></h3>
+  <div class="card">
+    <ul class="feature-list">
+      <li>Role distribution stat cards (STUDENT, CREATOR, CONTENT_LEAD, ADMIN)</li>
+      <li>Search users by email/name</li>
+      <li>Filter by role</li>
+      <li>Inline role change dropdown per user</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== SECTION 7: API ENDPOINTS ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s7">
+  <div class="section-header">
+    <div class="section-num">Section 07</div>
+    <h2>Backend — API Endpoints</h2>
+    <p>14 route modules with 60+ REST endpoints</p>
+  </div>
+
+  <h3>🔐 Authentication — <code>/auth</code></h3>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/register</code></td><td>Sign up (rate limited: 10/min)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/login</code></td><td>Login (triggers 2FA OTP if enabled)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/verify-otp</code></td><td>Complete 2FA (max 5 attempts)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/refresh</code></td><td>Refresh JWT (5/min)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/logout</code></td><td>Invalidate refresh token</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/forgot-password</code></td><td>Request reset email (3/min)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/auth/reset-password</code></td><td>Reset with token (15 min expiry)</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/auth/me</code></td><td>Current user profile</td></tr>
+    </tbody>
+  </table>
+
+  <h3>📚 Decks — <code>/decks</code></h3>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/decks/catalog</code></td><td>Public catalog (tier-filtered)</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/decks/mine</code></td><td>User's personal decks</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/decks/:deckId</code></td><td>Single deck details</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/decks</code></td><td>Create deck</td></tr>
+      <tr><td><span class="api-method method-put">PUT</span></td><td><code>/decks/:deckId</code></td><td>Update title/description</td></tr>
+      <tr><td><span class="api-method method-delete">DELETE</span></td><td><code>/decks/:deckId</code></td><td>Delete (cascades cards & sharing)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/decks/:deckId/clone</code></td><td>Clone from catalog</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/decks/:deckId/stats</code></td><td>Memory & retention stats</td></tr>
+    </tbody>
+  </table>
+
+  <h3>🃏 Cards — <code>/cards</code></h3>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/decks/:deckId/cards</code></td><td>List deck cards</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/cards</code></td><td>Create card (basic/cloze)</td></tr>
+      <tr><td><span class="api-method method-put">PUT</span></td><td><code>/cards/:cardId</code></td><td>Update (creates version snapshot)</td></tr>
+      <tr><td><span class="api-method method-delete">DELETE</span></td><td><code>/cards/:cardId</code></td><td>Delete card</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/cards/:cardId/versions</code></td><td>Version history</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/cards/search</code></td><td>Full-text search + publicId lookup</td></tr>
+    </tbody>
+  </table>
+
+  <h3>🔄 Reviews — <code>/reviews</code></h3>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/reviews/queue</code></td><td>Get due cards (server-of-truth)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/reviews/grade</code></td><td>Submit grade (SM-5 calculation, duplicate guard)</td></tr>
+      <tr><td><span class="api-method method-post">POST</span></td><td><code>/reviews/undo</code></td><td>Revert last review</td></tr>
+    </tbody>
+  </table>
+
+  <h3>👤 Users — <code>/users</code></h3>
+  <table>
+    <thead><tr><th>Method</th><th>Endpoint</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/users/profile</code></td><td>Full profile with deck/review/mastery counts</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/users/stats</code></td><td>Comprehensive learning statistics</td></tr>
+      <tr><td><span class="api-method method-get">GET</span></td><td><code>/users/streak</code></td><td>Activity streak</td></tr>
+      <tr><td><span class="api-method method-put">PUT</span></td><td><code>/users/preferences</code></td><td>Display name, learning time, theme</td></tr>
+      <tr><td><span class="api-method method-put">PUT</span></td><td><code>/users/password</code></td><td>Change password</td></tr>
+      <tr><td><span class="api-method method-delete">DELETE</span></td><td><code>/users/me</code></td><td>Delete account (cascades all data)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>📎 Other Routes</h3>
+  <table>
+    <thead><tr><th>Module</th><th>Key Endpoints</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Deck Sharing</strong></td><td><code>POST /decks/:id/share</code>, <code>GET /decks/:id/shared-users</code></td></tr>
+      <tr><td><strong>Card Media</strong></td><td><code>POST /cards/:id/upload-image</code>, <code>POST /cards/:id/upload-audio</code></td></tr>
+      <tr><td><strong>Tags</strong></td><td><code>GET/POST/DELETE /tags</code>, attach to cards & decks</td></tr>
+      <tr><td><strong>Comments</strong></td><td><code>GET/POST /decks/:id/comments</code>, <code>DELETE /comments/:id</code></td></tr>
+      <tr><td><strong>Achievements</strong></td><td><code>GET /achievements</code>, <code>POST /achievements/check</code> (18 types)</td></tr>
+      <tr><td><strong>Bookmarks</strong></td><td><code>POST/DELETE /bookmarks/:cardId</code>, <code>GET /bookmarks</code></td></tr>
+      <tr><td><strong>Content Ops</strong></td><td>Full governance: submit, approve, reject, publish decks</td></tr>
+      <tr><td><strong>Dashboard</strong></td><td>9 analytics endpoints (overview, heatmap, forgettability, etc.)</td></tr>
+      <tr><td><strong>Progress</strong></td><td><code>GET /progress/:cardId</code> — SM-5 state + analytics</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ==================== SECTION 8: DATABASE SCHEMA ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s8">
+  <div class="section-header">
+    <div class="section-num">Section 08</div>
+    <h2>Backend — Database Schema</h2>
+    <p>11 core models with Prisma ORM on SQLite</p>
+  </div>
+
+  <table>
+    <thead><tr><th>Model</th><th>Key Fields</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>User</strong></td>
+        <td>email, displayName, tier (FREE/STARTER/PRO), role, phoneNumber, streak, theme, preferredLearningTime</td>
+        <td>Authentication, profile, preferences, 2FA</td>
+      </tr>
+      <tr>
+        <td><strong>Deck</strong></td>
+        <td>publicId, title, description, tierRequired, status (DRAFT→PUBLISHED), isPublicCatalog, assignedTo, deadline</td>
+        <td>Flashcard collections with governance</td>
+      </tr>
+      <tr>
+        <td><strong>Card</strong></td>
+        <td>publicId, front, back, cardType (basic/cloze), category (factual/conceptual), imageUrl, audioUrl, cardStatus</td>
+        <td>Individual flashcards with media</td>
+      </tr>
+      <tr>
+        <td><strong>CardProgress</strong></td>
+        <td>easeFactor, intervalDays, repetitions, dueAt, difficulty, lapseCount, recallProbability, forgettingFrequency</td>
+        <td>Per-user SM-5 state + analytics</td>
+      </tr>
+      <tr>
+        <td><strong>ReviewEvent</strong></td>
+        <td>grade, responseTimeMs, previousGrade, sessionId, intervalDays, easeFactor, streakCount</td>
+        <td>Immutable audit log of every review</td>
+      </tr>
+      <tr>
+        <td><strong>CardVersion</strong></td>
+        <td>cardId, front, back, imageUrl, audioUrl, editedBy</td>
+        <td>Card edit history / versioning</td>
+      </tr>
+      <tr>
+        <td><strong>Achievement</strong></td>
+        <td>name, description, condition, earnedAt</td>
+        <td>Gamification badges (18 types)</td>
+      </tr>
+      <tr>
+        <td><strong>Bookmark</strong></td>
+        <td>userId, cardId</td>
+        <td>Saved cards for later</td>
+      </tr>
+      <tr>
+        <td><strong>Comment</strong></td>
+        <td>userId, deckId, content</td>
+        <td>Deck feedback</td>
+      </tr>
+      <tr>
+        <td><strong>Tag</strong></td>
+        <td>name, cards (M2M), decks (M2M)</td>
+        <td>Metadata tagging</td>
+      </tr>
+      <tr>
+        <td><strong>DeckSharedWith</strong></td>
+        <td>deckId, userId</td>
+        <td>Collaboration access</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h4>Auth Token Models</h4>
+  <table>
+    <thead><tr><th>Model</th><th>Purpose</th><th>Expiry</th></tr></thead>
+    <tbody>
+      <tr><td>RefreshToken</td><td>JWT refresh token rotation</td><td>Session-based</td></tr>
+      <tr><td>PasswordResetToken</td><td>Password reset links</td><td>15 minutes</td></tr>
+      <tr><td>EmailVerificationToken</td><td>Email verification links</td><td>24 hours</td></tr>
+      <tr><td>OtpToken</td><td>SMS 2FA codes</td><td>10 minutes (5 attempts max)</td></tr>
+    </tbody>
+  </table>
+
+  <h4>Subscription Tiers</h4>
+  <div class="stat-grid" style="grid-template-columns: repeat(3, 1fr);">
+    <div class="stat-box"><div class="stat-value" style="font-size: 22px; -webkit-text-fill-color: var(--green);">FREE</div><div class="stat-label">Basic access to free decks</div></div>
+    <div class="stat-box"><div class="stat-value" style="font-size: 22px; -webkit-text-fill-color: var(--blue);">STARTER</div><div class="stat-label">Access to starter tier decks</div></div>
+    <div class="stat-box"><div class="stat-value" style="font-size: 22px; -webkit-text-fill-color: var(--primary-light);">PRO</div><div class="stat-label">Full access to all decks</div></div>
+  </div>
+</div>
+
+<!-- ==================== SECTION 9: SM-5 ALGORITHM ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s9">
+  <div class="section-header">
+    <div class="section-num">Section 09</div>
+    <h2>Spaced Repetition Algorithm (SM-5)</h2>
+    <p>Custom enhanced SM-5 with adaptive difficulty, recall probability, and exam readiness</p>
+  </div>
+
+  <h3>📐 Grading Scale</h3>
+  <div class="stat-grid" style="grid-template-columns: repeat(4, 1fr);">
+    <div class="stat-box" style="border-left: 3px solid var(--red);"><div class="stat-value" style="font-size:22px; -webkit-text-fill-color: var(--red);">1</div><div class="stat-label">Again — Reset</div></div>
+    <div class="stat-box" style="border-left: 3px solid var(--orange);"><div class="stat-value" style="font-size:22px; -webkit-text-fill-color: var(--orange);">3</div><div class="stat-label">Hard — Shorter</div></div>
+    <div class="stat-box" style="border-left: 3px solid var(--green);"><div class="stat-value" style="font-size:22px; -webkit-text-fill-color: var(--green);">4</div><div class="stat-label">Good — Standard</div></div>
+    <div class="stat-box" style="border-left: 3px solid var(--primary-light);"><div class="stat-value" style="font-size:22px; -webkit-text-fill-color: var(--primary-light);">5</div><div class="stat-label">Easy — Extended</div></div>
+  </div>
+
+  <h3>🔢 Basic SM-5 Algorithm</h3>
+  <div class="card">
+    <p><strong>State variables:</strong> <code>easeFactor</code> (starts 2.0-2.5), <code>intervalDays</code>, <code>repetitions</code></p>
+    <table>
+      <thead><tr><th>Grade</th><th>Ease Factor Change</th><th>Interval Logic</th></tr></thead>
+      <tbody>
+        <tr><td><span class="badge badge-red">Again (1)</span></td><td>EF - 0.20</td><td>Reset to 1 day, reset repetitions</td></tr>
+        <tr><td><span class="badge badge-orange">Hard (3)</span></td><td>EF - 0.15</td><td>1 → 3 → custom formula, cap at 90 days</td></tr>
+        <tr><td><span class="badge badge-green">Good (4)</span></td><td>Standard SM-2</td><td>1 → 4 → EF × previous interval</td></tr>
+        <tr><td><span class="badge badge-purple">Easy (5)</span></td><td>EF + 0.15</td><td>2 → 5 → EF × previous × 1.3</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>🚀 Enhanced SM-5 Algorithm</h3>
+  <div class="card">
+    <p>Extends basic SM-5 with adaptive difficulty, graduated lapse recovery, and Ebbinghaus-based recall tracking:</p>
+
+    <h4>Additional State Fields</h4>
+    <table>
+      <thead><tr><th>Field</th><th>Range</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>difficulty</code></td><td>0.0 – 1.0</td><td>Auto-adjusted per-card difficulty</td></tr>
+        <tr><td><code>lapseCount</code></td><td>0+</td><td>Times card was forgotten</td></tr>
+        <tr><td><code>consecutiveCorrect</code></td><td>0+</td><td>Current correct streak</td></tr>
+        <tr><td><code>recallProbability</code></td><td>0.0 – 1.0</td><td>Ebbinghaus-based recall estimate</td></tr>
+        <tr><td><code>forgettingFrequency</code></td><td>0+</td><td>How often card is forgotten</td></tr>
+        <tr><td><code>examRepeatProbability</code></td><td>0.0 – 1.0</td><td>Importance for exam readiness</td></tr>
+      </tbody>
+    </table>
+
+    <h4>Graduated Lapse Recovery</h4>
+    <ul class="feature-list">
+      <li>On failure: reduce interval by 50% per lapse (not hard reset)</li>
+      <li>After 3+ lapses: full reset (repetitions = 0, interval = 1 day)</li>
+      <li>On success: decrease lapse counter gradually</li>
+    </ul>
+
+    <h4>Adaptive Interval Calculation</h4>
+    <ul class="feature-list">
+      <li>Base: <code>easeFactor × (1 - difficulty × 0.6)</code></li>
+      <li>Consecutive correct bonus: +3% per 5-streak (max reward)</li>
+      <li>Hard responses: 50-60% interval reduction</li>
+      <li>Easy responses: +10% bonus on top</li>
+    </ul>
+
+    <h4>Recall Probability (Ebbinghaus Curve)</h4>
+    <ul class="feature-list">
+      <li>Base: Again → 0.3, Hard → 0.6, Good → 0.85, Easy → 0.95</li>
+      <li>Difficulty penalty: × (1 - difficulty × 0.3)</li>
+      <li>Consecutive bonus: +2% per streak (max +10%)</li>
+      <li>Lapse penalty: -5% per lapse (max -20%)</li>
+    </ul>
+
+    <h4>Exam Repeat Probability</h4>
+    <ul class="feature-list">
+      <li>Base: difficulty × 0.5 (hard cards more likely on exam)</li>
+      <li>+ Lapse ratio × 0.3 (forgotten = important to review)</li>
+      <li>+ Review frequency × 0.2 (studied often = important)</li>
+      <li>× 0.7 reduction if 5+ consecutive correct (already learned)</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== SECTION 10: AUTH & SECURITY ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s10">
+  <div class="section-header">
+    <div class="section-num">Section 10</div>
+    <h2>Authentication & Security</h2>
+    <p>JWT authentication, 2FA via SMS, rate limiting, and content protection</p>
+  </div>
+
+  <h3>🔑 Authentication Flow</h3>
+  <div class="card">
+    <div class="flow">
+      <div class="flow-step">Register / Login</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">bcrypt verify (12 rounds)</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">2FA OTP (if enabled)</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">JWT issued (HS256)</div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">Refresh token stored</div>
+    </div>
+  </div>
+
+  <h3>🛡️ Security Features</h3>
+  <table>
+    <thead><tr><th>Feature</th><th>Implementation</th></tr></thead>
+    <tbody>
+      <tr><td>Password hashing</td><td>bcrypt with 12 salt rounds</td></tr>
+      <tr><td>JWT tokens</td><td>HS256 algorithm, mandatory strong secret in production</td></tr>
+      <tr><td>2FA / OTP</td><td>6-digit SMS via Twilio, 10-minute expiry, max 5 attempts</td></tr>
+      <tr><td>Rate limiting</td><td>Global: 100 req/min per IP. Auth: 10/min. Reset: 3/min</td></tr>
+      <tr><td>Email enumeration prevention</td><td>Forgot-password returns success regardless of email existence</td></tr>
+      <tr><td>Token rotation</td><td>Refresh tokens invalidated on logout</td></tr>
+      <tr><td>Review duplicate guard</td><td>5-second window prevents double-grading</td></tr>
+      <tr><td>Input validation</td><td>Zod schemas on all endpoints</td></tr>
+      <tr><td>CORS</td><td>Configurable origin via @fastify/cors</td></tr>
+      <tr><td>Screen capture prevention</td><td>expo-screen-capture on study screen (mobile)</td></tr>
+      <tr><td>Encrypted storage</td><td>expo-secure-store for tokens (mobile)</td></tr>
+      <tr><td>Error tracking</td><td>Sentry integration (backend + mobile)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>🏷️ Subscription Tier Gating</h3>
+  <div class="card">
+    <p>Decks have a <code>tierRequired</code> field. The public catalog only shows decks matching the user's subscription tier:</p>
+    <ul class="feature-list">
+      <li><strong>FREE</strong> users — can only access FREE-tier decks</li>
+      <li><strong>STARTER</strong> users — can access FREE + STARTER decks</li>
+      <li><strong>PRO</strong> users — full access to all decks</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ==================== SECTION 11: INFRASTRUCTURE ==================== -->
+<div class="page-break"></div>
+<div class="container" id="s11">
+  <div class="section-header">
+    <div class="section-num">Section 11</div>
+    <h2>Infrastructure & Services</h2>
+    <p>Email, SMS, cron jobs, file uploads, and deployment</p>
+  </div>
+
+  <h3>📧 Email Service (Resend)</h3>
+  <table>
+    <thead><tr><th>Email Type</th><th>Trigger</th><th>Details</th></tr></thead>
+    <tbody>
+      <tr><td>Welcome Email</td><td>On registration</td><td>Onboarding message</td></tr>
+      <tr><td>Verification Email</td><td>On registration</td><td>24-hour link</td></tr>
+      <tr><td>Password Reset</td><td>Forgot password request</td><td>15-minute expiry link</td></tr>
+      <tr><td>Inactivity Reminder</td><td>Daily cron (9:00 UTC)</td><td>Users inactive 3+ days</td></tr>
+      <tr><td>Weekly Progress</td><td>Sunday cron (10:00 UTC)</td><td>Cards reviewed, streak, accuracy</td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top: 8px;">All marketing emails include an <strong>unsubscribe</strong> footer with one-click token.</p>
+
+  <h3>📱 SMS Service (Twilio)</h3>
+  <div class="card">
+    <ul class="feature-list">
+      <li>6-digit OTP codes for 2FA login verification</li>
+      <li>10-minute code validity window</li>
+      <li>Graceful no-op if Twilio credentials not configured</li>
+    </ul>
+  </div>
+
+  <h3>⏰ Cron Jobs</h3>
+  <table>
+    <thead><tr><th>Job</th><th>Schedule</th><th>Target Users</th></tr></thead>
+    <tbody>
+      <tr><td>Inactivity Reminder</td><td>Daily at 09:00 UTC</td><td>Verified, subscribed, have reviews, inactive 3+ days</td></tr>
+      <tr><td>Weekly Progress Report</td><td>Sunday at 10:00 UTC</td><td>Verified, subscribed, active in past 7 days</td></tr>
+    </tbody>
+  </table>
+
+  <h3>📁 File Uploads</h3>
+  <div class="card">
+    <div class="two-col">
+      <div>
+        <h4>Images</h4>
+        <ul class="feature-list">
+          <li>Formats: JPEG, PNG, GIF, WebP</li>
+          <li>Max size: 10 MB</li>
+          <li>Storage: <code>/uploads/images/</code></li>
+          <li>Client compression: 1200px × 75%</li>
+        </ul>
+      </div>
+      <div>
+        <h4>Audio</h4>
+        <ul class="feature-list">
+          <li>Formats: MP3, WAV, M4A, AAC, OGG</li>
+          <li>Max size: 10 MB</li>
+          <li>Storage: <code>/uploads/audio/</code></li>
+          <li>Recording: HIGH_QUALITY preset</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:12px">Static serving via <code>@fastify/static</code>. File upload via <code>@fastify/multipart</code>.</p>
+  </div>
+
+  <h3>🚀 Deployment</h3>
+  <div class="card">
+    <div class="card-title">PM2 Cluster Mode</div>
+    <ul class="feature-list">
+      <li>Script: <code>tsx src/index.ts</code></li>
+      <li>Instances: <code>max</code> (one per CPU core)</li>
+      <li>Memory restart threshold: 512 MB per process</li>
+      <li>Environment: <code>NODE_ENV=production</code></li>
+    </ul>
+  </div>
+
+  <h3>🏆 Gamification — 18 Achievement Types</h3>
+  <div class="card">
+    <p>Achievements are earned automatically or via manual check. Categories include:</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
+      <span class="badge badge-green">Streak Milestones</span>
+      <span class="badge badge-blue">Review Count Goals</span>
+      <span class="badge badge-purple">Mastery Milestones</span>
+      <span class="badge badge-orange">Time-Based Awards</span>
+      <span class="badge badge-pink">Social Achievements</span>
+      <span class="badge badge-cyan">First Actions</span>
+    </div>
+  </div>
+
+  <hr class="divider"/>
+
+  <h3>🔧 Environment Variables</h3>
+  <table>
+    <thead><tr><th>Variable</th><th>Default</th><th>Required</th></tr></thead>
+    <tbody>
+      <tr><td><code>DATABASE_URL</code></td><td><code>file:./dev.db</code></td><td>Yes</td></tr>
+      <tr><td><code>JWT_SECRET</code></td><td>dev secret</td><td>Yes (strong in prod)</td></tr>
+      <tr><td><code>PORT</code></td><td>4000</td><td>No</td></tr>
+      <tr><td><code>APP_BASE_URL</code></td><td>http://localhost:4000</td><td>For emails</td></tr>
+      <tr><td><code>RESEND_API_KEY</code></td><td>—</td><td>Optional (emails)</td></tr>
+      <tr><td><code>TWILIO_ACCOUNT_SID</code></td><td>—</td><td>Optional (SMS/2FA)</td></tr>
+      <tr><td><code>TWILIO_AUTH_TOKEN</code></td><td>—</td><td>Optional (SMS/2FA)</td></tr>
+      <tr><td><code>TWILIO_PHONE_NUMBER</code></td><td>—</td><td>Optional (SMS/2FA)</td></tr>
+      <tr><td><code>SENTRY_DSN</code></td><td>—</td><td>Optional (errors)</td></tr>
+    </tbody>
+  </table>
+
+  <div class="highlight-box" style="margin-top: 40px; text-align: center;">
+    <p style="font-size: 18px; font-weight: 600; margin: 0;">Memorix — Complete Project Summary</p>
+    <p style="color: var(--text-muted); margin: 4px 0 0;">A production-grade spaced repetition platform for medical exam preparation</p>
+    <p style="color: var(--text-muted); margin: 4px 0 0; font-size: 12px;">Generated April 2026</p>
+  </div>
+</div>
+
+</body>
+</html>

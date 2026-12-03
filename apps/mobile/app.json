@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "CardCraft",
+    "slug": "cardcraft",
+    "scheme": "cardcraft",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.memorix.cardcraft"
+    },
+    "android": {
+      "package": "com.memorix.cardcraft"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "./plugins/withPreventScreenshot"
+    ],
+    "main": "index.js",
+    "extra": {
+      "APP_BASE_URL": "http://10.0.0.11:4000",
+      "eas": {
+        "projectId": "05e6530e-3fbd-4832-b578-d4996d1f5e17"
+      }
+    }
+  }
+}

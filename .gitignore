@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+
+# Environment files
+# .env
+# .env.*
+# !.env.example
+
+# Database files
+*.db
+*.db-journal
+*.sqlite
+
+# IDE / Editor
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python virtual environment
+.venv/
+
+# Expo
+.expo/
+
+# Logs
+*.log
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Uploads (user content)
+uploads/audio/*
+uploads/images/*
+apps/backend/uploads/audio/*
+apps/backend/uploads/images/*
+!uploads/audio/.gitkeep
+!uploads/images/.gitkeep
+!apps/backend/uploads/audio/.gitkeep
+!apps/backend/uploads/images/.gitkeep
+
+# Prisma duplicate/nested artifacts
+apps/backend/prisma/apps/
