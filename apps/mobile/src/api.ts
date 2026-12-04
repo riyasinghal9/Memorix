@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import Constants from "expo-constants";
+import type { SopSettings } from "@flashcards/shared";
 
 const TOKEN_KEY = "auth_token";
 const REFRESH_TOKEN_KEY = "refresh_token";
@@ -146,10 +147,11 @@ export const api = {
   cloneDeck: (deckId: string) =>
     request(`/decks/${deckId}/clone`, { method: "POST" }),
   deckCards: (deckId: string) => request(`/decks/${deckId}/cards`),
+  sopSettings: (): Promise<SopSettings> => request("/content/sop"),
   addCard: (deckId: string, front: string, back: string, category: "factual" | "conceptual" = "factual") =>
     request("/cards", { method: "POST", body: JSON.stringify({ deckId, front, back, category }) }),
   addClozeCard: (deckId: string, clozeText: string, back: string, category: "factual" | "conceptual" = "factual") =>
-    request("/cards", { method: "POST", body: JSON.stringify({ deckId, front: clozeText.replace(/\{\{blank\}\}/g, "[...]"), back, cardType: "cloze", clozeText, category }) }),
+    request("/cards", { method: "POST", body: JSON.stringify({ deckId, front: clozeText.replace(/\[[^\[\]]+\]/, "[...]").replace(/\{\{blank\}\}/g, "[...]"), back, cardType: "cloze", clozeText, category }) }),
   updateCard: (cardId: string, data: { front?: string; back?: string; category?: "factual" | "conceptual"; personalNote?: string | null }) =>
     request(`/cards/${cardId}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteCard: (cardId: string) =>

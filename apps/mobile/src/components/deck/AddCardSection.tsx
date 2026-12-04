@@ -14,6 +14,9 @@ import { api } from "../../api";
 import { useResponsive } from "../../hooks/useResponsive";
 import { useTheme } from "../../hooks/useTheme";
 import { FormattingToolbar } from "../FormattingToolbar";
+import { parseClozeInput, previewCloze } from "../../cloze";
+import { useSopConfiguration } from "../../hooks/useSopConfiguration";
+import { checkSopGuidelines } from "@flashcards/shared";
 
 type Props = {
   deckId: string;
@@ -23,6 +26,7 @@ type Props = {
 export function AddCardSection({ deckId, onCardAdded }: Props) {
   const { typography: t } = useResponsive();
   const { colors } = useTheme();
+  const { settings: sopSettings, shouldEnforce: enforceSop } = useSopConfiguration();
 
   const [cardType, setCardType]   = useState<"basic" | "cloze">("basic");
   const [category, setCategory]   = useState<"factual" | "conceptual">("factual");
@@ -38,6 +42,8 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
   const [clozeSelection, setClozeSelection]   = useState({ start: 0, end: 0 });
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const parsedCloze = parseClozeInput(clozeText.trim());
+  const clozeAnswer = typeof parsedCloze === "string" ? "" : parsedCloze.answer;
 
   async function pickImage() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -101,16 +107,24 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
         Alert.alert("Missing Info", "Cloze text is required.");
         return;
       }
-      if (!clozeText.includes("{{blank}}")) {
-        Alert.alert("Invalid Format", "Use {{blank}} to mark the blank.\n\nExample: The capital of France is {{blank}}.");
+      if (typeof parsedCloze === "string") {
+        Alert.alert("Invalid Format", parsedCloze);
         return;
       }
+    }
+
+    const writingWarnings = enforceSop
+      ? checkSopGuidelines(cardType === "cloze" ? clozeText : front, cardType === "cloze" ? clozeAnswer : back, "", sopSettings)
+      : [];
+    if (writingWarnings.length > 0) {
+      Alert.alert("Writing Check", [...new Set(writingWarnings)].join("\n"));
+      return;
     }
 
     try {
       const card = cardType === "basic"
         ? await api.addCard(deckId, front.trim(), back.trim(), category)
-        : await api.addClozeCard(deckId, clozeText.trim(), back.trim() || clozeText.trim(), category);
+        : await api.addClozeCard(deckId, clozeText.trim(), clozeAnswer, category);
 
       if (selectedImage && card.id) {
         try { await api.uploadCardImage(card.id, selectedImage, "image.jpg"); }
@@ -127,6 +141,10 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
       Alert.alert("Failed", e?.message ?? "Unknown error");
     }
   }
+
+  const liveWritingWarnings = enforceSop
+    ? checkSopGuidelines(cardType === "cloze" ? clozeText : front, cardType === "cloze" ? clozeAnswer : back, "", sopSettings)
+    : [];
 
   return (
     <View>
@@ -195,6 +213,7 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
           <TextInput
             placeholder="Front (question)"
             value={front}
+            maxLength={enforceSop ? sopSettings.questionMaxChars : undefined}
             onChangeText={setFront}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setFrontSelection(sel); }}
             style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
@@ -206,6 +225,7 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
           <TextInput
             placeholder="Back (answer)"
             value={back}
+            maxLength={enforceSop ? sopSettings.answerMaxChars : undefined}
             onChangeText={setBack}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setBackSelection(sel); }}
             style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
@@ -217,15 +237,16 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
       ) : (
         <>
           <View style={[s.clozeInfo, { backgroundColor: colors.bgInput }]}>
-            <Text style={{ fontSize: t.tiny, color: colors.purple, fontWeight: "600" }}>Cloze Format</Text>
+            <Text style={{ fontSize: t.tiny, color: colors.purple, fontWeight: "600" }}>Type the answer in [square brackets]</Text>
             <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 4 }}>
-              Use {`{{blank}}`} to mark the answer
+              Example: Red blood cells carry [oxygen].
             </Text>
           </View>
           <FormattingToolbar value={clozeText} onChangeText={setClozeText} selection={clozeSelection} compact />
           <TextInput
-            placeholder="Example: The powerhouse of the cell is {{blank}}."
+            placeholder="Example: The powerhouse of the cell is [mitochondria]."
             value={clozeText}
+            maxLength={enforceSop ? sopSettings.questionMaxChars : undefined}
             onChangeText={setClozeText}
             onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setClozeSelection(sel); }}
             style={[s.input, { fontSize: t.body, minHeight: 100, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
@@ -233,24 +254,28 @@ export function AddCardSection({ deckId, onCardAdded }: Props) {
             multiline
             accessibilityLabel="Cloze deletion text"
           />
-          <TextInput
-            placeholder="Answer (what fills the blank)"
-            value={back}
-            onChangeText={setBack}
-            style={[s.input, { fontSize: t.body, backgroundColor: colors.bgInput, borderColor: colors.borderLight, color: colors.text }]}
-            placeholderTextColor={colors.textMuted}
-            accessibilityLabel="Cloze answer"
-          />
           {clozeText.trim() && (
             <View style={[s.clozePreview, { backgroundColor: colors.bgInput, borderColor: colors.border }]}>
               <Text style={{ fontSize: t.tiny, fontWeight: "500", color: colors.textMuted, marginBottom: 6 }}>Preview:</Text>
               <Text style={{ fontSize: t.small, color: colors.text }}>
-                {clozeText.replace(/\{\{blank\}\}/g, "[...]"
-                )}
+                {previewCloze(clozeText)}
               </Text>
             </View>
           )}
         </>
+      )}
+
+      {liveWritingWarnings.length > 0 && (
+        <View style={[s.warningBox, { backgroundColor: colors.bgInput, borderColor: colors.danger }]}>
+          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.danger, marginBottom: 4 }}>
+            Writing check
+          </Text>
+          {liveWritingWarnings.map((warning) => (
+            <Text key={warning} style={{ fontSize: t.tiny, color: colors.textSecondary }}>
+              • {warning}
+            </Text>
+          ))}
+        </View>
       )}
 
       {/* Media attachments */}
@@ -336,6 +361,12 @@ const s = StyleSheet.create({
     padding: 12,
     borderRadius: 8,
     marginTop: -4,
+    marginBottom: 12,
+    borderWidth: 1,
+  },
+  warningBox: {
+    padding: 10,
+    borderRadius: 8,
     marginBottom: 12,
     borderWidth: 1,
   },

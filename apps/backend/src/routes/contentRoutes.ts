@@ -1,31 +1,80 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { checkSopGuidelines, MEMORY_BEHAVIOR_TAGS } from "@flashcards/shared";
+import { randomBytes } from "crypto";
+import { mkdir, writeFile } from "fs/promises";
+import { join } from "path";
 import { prisma } from "../prisma.js";
 import { env } from "../env.js";
+import { clozeFront, parseClozeInput } from "../cloze.js";
+import { getSopSettings, sopSettingsSchema } from "../sopSettings.js";
 
 const REVIEWER_ROLES = ["ADMIN", "CONTENT_LEAD"];
-
-const COMMON_TYPOS: Record<string, string> = {
-  teh: "the", recieve: "receive", recieved: "received", seperate: "separate", occured: "occurred",
-  occurence: "occurrence", definately: "definitely", accomodate: "accommodate", adress: "address",
-  grammer: "grammar", untill: "until", wich: "which", becuase: "because", begining: "beginning",
-  commited: "committed", enviroment: "environment", goverment: "government", independant: "independent",
-  neccessary: "necessary", possble: "possible", recomend: "recommend", succesful: "successful",
-  transfered: "transferred", writting: "writing", alot: "a lot",
-};
-
-function validateGovernanceWriting(text: string): string[] {
-  const warnings: string[] = [];
-  const clean = text.trim();
-  if (!clean) return warnings;
-  if (/\s{2,}/.test(clean)) warnings.push("Repeated spaces are not allowed.");
-  if (/\s[,.!?;]/.test(clean)) warnings.push("Remove spaces before punctuation.");
-  if (/^[a-z]/.test(clean)) warnings.push("Text must start with a capital letter.");
-  for (const word of clean.toLowerCase().match(/[a-z]+/g) ?? []) {
-    if (COMMON_TYPOS[word]) warnings.push(`Spelling mistake: ${word} should be ${COMMON_TYPOS[word]}.`);
+const memoryBehaviorTagSchema = z.string().refine(
+  (value) => MEMORY_BEHAVIOR_TAGS.some((tag) => tag.value === value),
+  { message: "Invalid memory-behavior tag." },
+);
+const flowchartCardDataSchema = z.object({
+  nodes: z.array(z.object({
+    id: z.string().min(1).max(100),
+    label: z.string().max(1000),
+    hideWholeNode: z.boolean(),
+    kind: z.enum(["process", "decision"]).optional(),
+  })).min(1).max(100),
+  edges: z.array(z.object({
+    fromNodeId: z.string().min(1),
+    toNodeId: z.string().min(1),
+    label: z.string().max(100).optional(),
+  })).max(200),
+}).superRefine((flowchart, context) => {
+  const nodeIds = new Set(flowchart.nodes.map((node) => node.id));
+  if (nodeIds.size !== flowchart.nodes.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Flowchart node IDs must be unique." });
   }
-  return [...new Set(warnings)].slice(0, 8);
-}
+  for (const edge of flowchart.edges) {
+    if (!nodeIds.has(edge.fromNodeId) || !nodeIds.has(edge.toNodeId) || edge.fromNodeId === edge.toNodeId) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Flowchart connectors must join two different existing nodes." });
+    }
+  }
+});
+const tableCardDataSchema = z.object({
+  columns: z.array(z.string().max(200)).min(1).max(30),
+  rows: z.array(z.array(z.string().max(2000))).min(1).max(100),
+  source: z.enum(["manual", "ocr"]),
+  merges: z.array(z.object({
+    rowIndex: z.number().int().min(0),
+    columnIndex: z.number().int().min(0),
+    rowSpan: z.number().int().min(1),
+    columnSpan: z.number().int().min(1),
+  })).max(100).optional(),
+}).superRefine((table, context) => {
+  if (table.rows.some((row) => row.length !== table.columns.length)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Every table row must match the number of columns." });
+  }
+  const occupiedCells = new Set<string>();
+  for (const merge of table.merges ?? []) {
+    if (merge.rowSpan === 1 && merge.columnSpan === 1) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Merged cells must span more than one cell." });
+    }
+    if (merge.rowIndex + merge.rowSpan > table.rows.length + 1 || merge.columnIndex + merge.columnSpan > table.columns.length) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Merged cells must stay within the table boundaries." });
+      continue;
+    }
+    for (let rowIndex = merge.rowIndex; rowIndex < merge.rowIndex + merge.rowSpan; rowIndex += 1) {
+      for (let columnIndex = merge.columnIndex; columnIndex < merge.columnIndex + merge.columnSpan; columnIndex += 1) {
+        const key = `${rowIndex}:${columnIndex}`;
+        if (occupiedCells.has(key)) {
+          context.addIssue({ code: z.ZodIssueCode.custom, message: "Merged cells cannot overlap." });
+        }
+        occupiedCells.add(key);
+      }
+    }
+  }
+});
+const cardDataSchema = z.object({
+  flowchart: flowchartCardDataSchema.optional(),
+  table: tableCardDataSchema.optional(),
+});
 
 async function getUserRole(userId: string): Promise<string | null> {
   const user = await prisma.user.findUnique({
@@ -37,6 +86,23 @@ async function getUserRole(userId: string): Promise<string | null> {
 
 export async function contentRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
+
+  app.get("/content/sop", async () => getSopSettings());
+
+  app.put("/content/sop", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Only admins and content leads can manage card SOP settings." });
+    }
+
+    const body = sopSettingsSchema.parse(req.body);
+    return prisma.sopConfiguration.upsert({
+      where: { id: "global" },
+      create: { id: "global", ...body },
+      update: body,
+    });
+  });
 
   // ── List all decks (governance view) ─────────────────────────────────
   // Admins/Leads: see all decks. Creators: see own decks only.
@@ -61,8 +127,12 @@ export async function contentRoutes(app: FastifyInstance) {
       description: d.description,
       status: d.status ?? "DRAFT",
       assignedTo: d.assignedTo,
+      creatorId: d.assignedTo ?? d.ownerUserId,
       targetCardCount: d.targetCardCount,
       deadline: d.deadline,
+      subjectId: d.subjectId,
+      topicId: d.topicId,
+      subtopicId: d.subtopicId,
       submittedAt: d.submittedAt,
       reviewedAt: d.reviewedAt,
       reviewedBy: d.reviewedBy,
@@ -123,21 +193,52 @@ export async function contentRoutes(app: FastifyInstance) {
     return { ...deck, id: (deck as any).publicId, cardCount: 0 };
   });
 
-  // ── Admin deck management: rename or delete ──────────────────────────
+  // ── Deck essentials management ────────────────────────────────────────
   app.put<{ Params: { deckId: string } }>("/content/decks/:deckId", async (req, reply) => {
     const userId = (req.user as any).sub as string;
     const role = await getUserRole(userId);
-    if (role !== "ADMIN") return reply.status(403).send({ message: "Only admins can rename decks." });
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Only admins and content leads can edit deck essentials." });
+    }
 
-    const body = z.object({ title: z.string().min(1).max(200), description: z.string().optional() }).parse(req.body);
+    const body = z.object({
+      title: z.string().trim().min(1).max(200).optional(),
+      description: z.string().max(5000).nullable().optional(),
+      creatorId: z.string().nullable().optional(),
+      targetCardCount: z.number().int().positive().nullable().optional(),
+      deadline: z.string().refine((value) => !Number.isNaN(Date.parse(value)), "Deadline must be a valid date.").nullable().optional(),
+      subjectId: z.string().nullable().optional(),
+      topicId: z.string().nullable().optional(),
+      subtopicId: z.string().nullable().optional(),
+    }).refine((value) => Object.keys(value).length > 0, "Provide at least one deck field to update.").parse(req.body);
     const deck = await prisma.deck.findFirst({ where: { publicId: req.params.deckId } });
     if (!deck) return reply.status(404).send({ message: "Deck not found." });
 
     const updated = await prisma.deck.update({
       where: { id: deck.id },
-      data: { title: body.title.trim(), ...(body.description !== undefined && { description: body.description.trim() || null }) } as any,
+      data: {
+        ...(body.title !== undefined && { title: body.title }),
+        ...(body.description !== undefined && { description: body.description?.trim() || null }),
+        ...(body.creatorId !== undefined && { ownerUserId: body.creatorId, assignedTo: body.creatorId }),
+        ...(body.targetCardCount !== undefined && { targetCardCount: body.targetCardCount }),
+        ...(body.deadline !== undefined && { deadline: body.deadline ? new Date(body.deadline) : null }),
+        ...(body.subjectId !== undefined && { subjectId: body.subjectId }),
+        ...(body.topicId !== undefined && { topicId: body.topicId }),
+        ...(body.subtopicId !== undefined && { subtopicId: body.subtopicId }),
+      } as any,
     });
-    return { id: (updated as any).publicId, title: updated.title, description: updated.description };
+    return {
+      id: (updated as any).publicId,
+      title: updated.title,
+      description: updated.description,
+      creatorId: updated.assignedTo ?? updated.ownerUserId,
+      targetCardCount: updated.targetCardCount,
+      deadline: updated.deadline,
+      subjectId: (updated as any).subjectId,
+      topicId: (updated as any).topicId,
+      subtopicId: (updated as any).subtopicId,
+      updatedAt: updated.updatedAt,
+    };
   });
 
   app.delete<{ Params: { deckId: string } }>("/content/decks/:deckId", async (req, reply) => {
@@ -186,6 +287,13 @@ export async function contentRoutes(app: FastifyInstance) {
       return reply.status(400).send({
         message: `Deck cannot exceed ${MAX_BATCH_SIZE} cards per batch. Currently has ${cardCount}.`,
       });
+    }
+    const imageCardWithoutImage = await prisma.card.findFirst({
+      where: { deckId: deck.id, cardType: "image", imageUrl: null },
+      select: { id: true },
+    });
+    if (imageCardWithoutImage) {
+      return reply.status(400).send({ message: "Every image card must have an uploaded image before the deck can be submitted." });
     }
 
     const updated = await prisma.deck.update({
@@ -295,6 +403,13 @@ export async function contentRoutes(app: FastifyInstance) {
     const { deckId } = req.params;
     const deck = await prisma.deck.findFirst({ where: { publicId: deckId } });
     if (!deck) return reply.status(404).send({ message: "Deck not found." });
+    const imageCardWithoutImage = await prisma.card.findFirst({
+      where: { deckId: deck.id, cardType: "image", imageUrl: null },
+      select: { id: true },
+    });
+    if (imageCardWithoutImage) {
+      return reply.status(400).send({ message: "Every image card must have an uploaded image before the deck can be published." });
+    }
 
     const updated = await prisma.deck.update({
       where: { id: deck.id },
@@ -351,7 +466,8 @@ export async function contentRoutes(app: FastifyInstance) {
 
     const cards = await prisma.card.findMany({
       where: { deckId: deck.id },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      include: { tags: true },
     });
 
     return cards.map((c: any) => ({
@@ -363,6 +479,15 @@ export async function contentRoutes(app: FastifyInstance) {
       category: c.category,
       cardType: c.cardType,
       cardStatus: c.cardStatus ?? "DRAFT",
+      sortOrder: c.sortOrder,
+      clozeText: c.clozeText,
+      caseStem: c.caseStem,
+      cardData: c.cardData,
+      imageUrl: c.imageUrl,
+      reference: c.reference,
+      memoryBehaviorTag: c.memoryBehaviorTag,
+      personalNote: c.personalNote,
+      tags: c.tags.map((tag: { id: string; name: string }) => ({ id: tag.id, name: tag.name })),
       rejectionTag: c.rejectionTag,
       rejectionNote: c.rejectionNote,
       subjectId: c.subjectId,
@@ -371,15 +496,57 @@ export async function contentRoutes(app: FastifyInstance) {
     }));
   });
 
+  app.put<{ Params: { deckId: string } }>("/content/decks/:deckId/cards/reorder", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Only admins and content leads can reorder cards." });
+    }
+
+    const { deckId } = req.params;
+    const deck = await prisma.deck.findFirst({ where: { publicId: deckId } });
+    if (!deck) return reply.status(404).send({ message: "Deck not found." });
+
+    const { cardIds } = z.object({ cardIds: z.array(z.string().min(1)) }).parse(req.body);
+    const deckCards = await prisma.card.findMany({
+      where: { deckId: deck.id },
+      select: { id: true, publicId: true },
+    });
+    const uniqueIds = new Set(cardIds);
+    if (
+      uniqueIds.size !== cardIds.length ||
+      deckCards.length !== cardIds.length ||
+      deckCards.some((card) => !uniqueIds.has(card.publicId))
+    ) {
+      return reply.status(400).send({ message: "Reorder request must include every deck card exactly once." });
+    }
+
+    const databaseIds = new Map(deckCards.map((card) => [card.publicId, card.id]));
+    if (cardIds.length > 0) {
+      await prisma.$transaction(cardIds.map((publicId, index) =>
+        prisma.card.update({
+          where: { id: databaseIds.get(publicId)! },
+          data: { sortOrder: index },
+        })
+      ));
+    }
+    return { ok: true };
+  });
+
   // ── Create a card in a governance deck ───────────────────────────────
   const createGovernanceCardSchema = z.object({
-    front: z.string().min(1).max(500),
-    back: z.string().min(1).max(1000),
-    explanation: z.string().max(500).optional(),
+    front: z.string().max(5000).optional().default(""),
+    back: z.string().max(5000).optional().default(""),
+    explanation: z.string().max(5000).optional(),
     difficulty: z.number().int().min(0).max(4).optional().default(0),
-    cardType: z.enum(["basic", "cloze"]).optional().default("basic"),
+    cardType: z.enum(["basic", "cloze", "image", "flowchart", "table", "case_stem"]).optional().default("basic"),
     category: z.enum(["factual", "conceptual"]).optional().default("factual"),
-    clozeText: z.string().optional(),
+    clozeText: z.string().max(5000).optional(),
+    caseStem: z.string().max(10000).optional(),
+    cardData: cardDataSchema.optional(),
+    reference: z.string().max(2000).optional(),
+    memoryBehaviorTag: memoryBehaviorTagSchema.optional(),
+    tagIds: z.array(z.string().min(1)).optional().default([]),
     personalNote: z.string().optional(),
     subjectId: z.string().optional(),
     topicId: z.string().optional(),
@@ -399,41 +566,80 @@ export async function contentRoutes(app: FastifyInstance) {
 
     const body = createGovernanceCardSchema.parse(req.body);
 
-    const writingErrors = [
-      ...validateGovernanceWriting(body.cardType === "cloze" ? body.clozeText ?? "" : body.front),
-      ...validateGovernanceWriting(body.back),
-      ...validateGovernanceWriting(body.explanation ?? ""),
-    ];
-    if (writingErrors.length > 0) {
-      return reply.status(400).send({ message: "Writing quality check failed", violations: [...new Set(writingErrors)] });
+    let front = body.front;
+    let back = body.back;
+    let clozeText = body.clozeText ?? null;
+    if (body.cardType === "cloze") {
+      const parsed = parseClozeInput(body.clozeText ?? body.front, body.back);
+      if (typeof parsed === "string") {
+        return reply.status(400).send({ message: parsed });
+      }
+      clozeText = parsed.clozeText;
+      front = clozeFront(parsed.clozeText);
+      back = parsed.answer;
+    } else if (["basic", "image"].includes(body.cardType) && (!front.trim() || !back.trim())) {
+      return reply.status(400).send({ message: "Question and answer are required." });
+    }
+    if (body.cardType === "case_stem" && (!body.caseStem?.trim() || !back.trim())) {
+      return reply.status(400).send({ message: "Case stem and answer are required." });
+    }
+    if (body.cardType === "flowchart" && !body.cardData?.flowchart) {
+      return reply.status(400).send({ message: "Flowchart nodes and connectors are required." });
+    }
+    if (body.cardType === "table" && !body.cardData?.table) {
+      return reply.status(400).send({ message: "Table columns and rows are required." });
+    }
+    if (body.cardType !== "flowchart" && body.cardData?.flowchart) {
+      return reply.status(400).send({ message: "Flowchart data can only be saved on flowchart cards." });
+    }
+    if (body.cardType !== "table" && body.cardData?.table) {
+      return reply.status(400).send({ message: "Table data can only be saved on table cards." });
     }
 
-    if (/<[^>]+>/.test(body.front) || /<[^>]+>/.test(body.back)) {
-      return reply.status(400).send({ message: "HTML tags are not allowed in question or answer fields." });
+    const shouldCheckSop = ["basic", "cloze", "image"].includes(body.cardType)
+      || (front.trim().length > 0 && back.trim().length > 0);
+    const sopSettings = shouldCheckSop ? await getSopSettings() : null;
+    const sopViolations = sopSettings
+      ? checkSopGuidelines(body.cardType === "cloze" ? clozeText ?? "" : front, back, body.explanation ?? "", sopSettings)
+      : [];
+    if (sopViolations.length > 0) {
+      return reply.status(400).send({ message: `Card does not meet the current SOP: ${sopViolations.join(" ")}`, violations: sopViolations });
     }
-    if ((body.front.match(/\n/g) ?? []).length >= 3) {
-      return reply.status(400).send({ message: "Question has too many line breaks. A maximum of 2 is allowed." });
+    const tagIds = [...new Set(body.tagIds)];
+    const existingTags = tagIds.length
+      ? await prisma.tag.findMany({ where: { id: { in: tagIds } }, select: { id: true } })
+      : [];
+    if (existingTags.length !== tagIds.length) {
+      return reply.status(400).send({ message: "One or more selected tags are invalid." });
     }
-    if (body.cardType === "cloze" && (!body.clozeText || !body.clozeText.includes("{{blank}}"))) {
-      return reply.status(400).send({ message: 'Cloze cards require a {{blank}} marker.' });
-    }
-
+    const lastCard = await prisma.card.findFirst({
+      where: { deckId: deck.id },
+      orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
+      select: { sortOrder: true },
+    });
     const card = await prisma.card.create({
       data: {
         deckId: deck.id,
-        front: body.cardType === "cloze" ? body.clozeText!.replace(/\{\{blank\}\}/g, "[...]" ) : body.front,
-        back: body.back,
+        sortOrder: (lastCard?.sortOrder ?? -1) + 1,
+        front,
+        back,
         explanation: body.explanation ?? null,
         difficulty: body.difficulty,
         cardType: body.cardType,
         category: body.category,
-        clozeText: body.cardType === "cloze" ? body.clozeText : null,
+        clozeText: body.cardType === "cloze" ? clozeText : null,
+        caseStem: body.cardType === "case_stem" ? body.caseStem?.trim() : null,
+        cardData: body.cardData ?? undefined,
+        reference: body.reference?.trim() || null,
+        memoryBehaviorTag: body.memoryBehaviorTag ?? null,
+        tags: { connect: tagIds.map((id) => ({ id })) },
         personalNote: body.personalNote ?? null,
         subjectId: body.subjectId ?? null,
         topicId: body.topicId ?? null,
         subtopicId: body.subtopicId ?? null,
         cardStatus: "DRAFT",
       } as any,
+      include: { tags: true },
     });
 
     return {
@@ -441,6 +647,200 @@ export async function contentRoutes(app: FastifyInstance) {
       front: card.front,
       back: card.back,
       cardStatus: (card as any).cardStatus,
+      cardType: card.cardType,
+      category: card.category,
+      explanation: card.explanation,
+      clozeText: card.clozeText,
+      caseStem: card.caseStem,
+      cardData: card.cardData,
+      imageUrl: card.imageUrl,
+      reference: card.reference,
+      memoryBehaviorTag: card.memoryBehaviorTag,
+      personalNote: card.personalNote,
+      difficulty: card.difficulty,
+      tags: card.tags.map((tag) => ({ id: tag.id, name: tag.name })),
+      sortOrder: card.sortOrder,
+    };
+  });
+
+  app.post<{ Params: { cardId: string } }>("/content/cards/:cardId/image", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Only admins and content leads can upload images for governance cards." });
+    }
+
+    const card = await prisma.card.findFirst({ where: { publicId: req.params.cardId } });
+    if (!card) return reply.status(404).send({ message: "Card not found." });
+    if (card.cardType !== "image") {
+      return reply.status(400).send({ message: "Images can only be uploaded to image cards." });
+    }
+    if (card.cardStatus === "APPROVED") {
+      return reply.status(403).send({ message: "Approved cards are immutable." });
+    }
+
+    const file = await req.file();
+    if (!file) return reply.status(400).send({ message: "Choose an image to upload." });
+
+    const extensions: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/gif": "gif",
+      "image/webp": "webp",
+    };
+    const extension = extensions[file.mimetype];
+    if (!extension) {
+      return reply.status(400).send({ message: "Use a JPEG, PNG, GIF, or WebP image." });
+    }
+
+    const buffer = await file.toBuffer();
+    if (buffer.length > 10 * 1024 * 1024) {
+      return reply.status(400).send({ message: "Images must be smaller than 10 MB." });
+    }
+
+    const uploadsDir = join(process.cwd(), "uploads", "images");
+    await mkdir(uploadsDir, { recursive: true });
+    const filename = `${randomBytes(16).toString("hex")}.${extension}`;
+    await writeFile(join(uploadsDir, filename), buffer);
+
+    const imageUrl = `/uploads/images/${filename}`;
+    await prisma.card.update({ where: { id: card.id }, data: { imageUrl } });
+    return { imageUrl };
+  });
+
+  const updateGovernanceCardSchema = z.object({
+    cardType: z.enum(["basic", "cloze", "image", "flowchart", "table", "case_stem"]).optional(),
+    front: z.string().max(5000).optional(),
+    back: z.string().max(5000).optional(),
+    explanation: z.string().max(5000).nullable().optional(),
+    reference: z.string().max(2000).nullable().optional(),
+    memoryBehaviorTag: memoryBehaviorTagSchema.nullable().optional(),
+    category: z.enum(["factual", "conceptual"]).optional(),
+    difficulty: z.number().int().min(0).max(4).optional(),
+    personalNote: z.string().nullable().optional(),
+    clozeText: z.string().max(5000).nullable().optional(),
+    caseStem: z.string().max(10000).nullable().optional(),
+    cardData: cardDataSchema.nullable().optional(),
+  });
+
+  app.put<{ Params: { cardId: string } }>("/content/cards/:cardId", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    if (!role || !REVIEWER_ROLES.includes(role)) {
+      return reply.status(403).send({ message: "Only admins and content leads can edit governance cards." });
+    }
+
+    const body = updateGovernanceCardSchema.parse(req.body);
+    const card = await prisma.card.findFirst({ where: { publicId: req.params.cardId } });
+    if (!card) return reply.status(404).send({ message: "Card not found." });
+    if ((card as any).cardStatus === "APPROVED") {
+      return reply.status(403).send({ message: "Approved cards are immutable." });
+    }
+
+    const cardType = body.cardType ?? card.cardType;
+    let front = body.front ?? card.front;
+    let back = body.back ?? card.back;
+    let clozeText: string | null = cardType === "cloze"
+      ? body.clozeText ?? (card.cardType === "cloze" ? card.clozeText : front)
+      : null;
+    const caseStem = cardType === "case_stem"
+      ? body.caseStem !== undefined ? body.caseStem : card.cardType === "case_stem" ? card.caseStem : null
+      : null;
+    const cardData = ["flowchart", "table"].includes(cardType)
+      ? body.cardData !== undefined ? body.cardData : card.cardData
+      : null;
+    const parsedCardData = cardDataSchema.safeParse(cardData);
+    if (["basic", "image"].includes(cardType) && (!front.trim() || !back.trim())) {
+      return reply.status(400).send({ message: "Question and answer are required." });
+    }
+    if (cardType === "cloze") {
+      const parsed = parseClozeInput(clozeText ?? "", back);
+      if (typeof parsed === "string") {
+        return reply.status(400).send({ message: parsed });
+      }
+      clozeText = parsed.clozeText;
+      back = parsed.answer;
+      front = clozeFront(parsed.clozeText);
+    }
+    if (cardType === "case_stem" && (!caseStem?.trim() || !back.trim())) {
+      return reply.status(400).send({ message: "Case stem and answer are required." });
+    }
+    if (cardType === "flowchart" && (!parsedCardData.success || !parsedCardData.data.flowchart)) {
+      return reply.status(400).send({ message: "Flowchart nodes and connectors are required." });
+    }
+    if (cardType === "table" && (!parsedCardData.success || !parsedCardData.data.table)) {
+      return reply.status(400).send({ message: "Table columns and rows are required." });
+    }
+    if (cardType !== "flowchart" && parsedCardData.success && parsedCardData.data.flowchart) {
+      return reply.status(400).send({ message: "Flowchart data can only be saved on flowchart cards." });
+    }
+    if (cardType !== "table" && parsedCardData.success && parsedCardData.data.table) {
+      return reply.status(400).send({ message: "Table data can only be saved on table cards." });
+    }
+
+    const explanation = body.explanation !== undefined ? body.explanation : card.explanation;
+    const shouldCheckSop = ["basic", "cloze", "image"].includes(cardType)
+      || (front.trim().length > 0 && back.trim().length > 0);
+    const sopSettings = shouldCheckSop ? await getSopSettings() : null;
+    const sopViolations = sopSettings
+      ? checkSopGuidelines(cardType === "cloze" ? clozeText ?? "" : front, back, explanation ?? "", sopSettings)
+      : [];
+    if (sopViolations.length > 0) {
+      return reply.status(400).send({ message: `Card does not meet the current SOP: ${sopViolations.join(" ")}`, violations: sopViolations });
+    }
+
+    const [, updated] = await prisma.$transaction([
+      prisma.cardVersion.create({
+        data: {
+          cardId: card.id,
+          front: card.front,
+          back: card.back,
+          clozeText: card.clozeText,
+          caseStem: card.caseStem,
+          cardData: card.cardData as any,
+          imageUrl: card.imageUrl,
+        },
+      }),
+      prisma.card.update({
+        where: { id: card.id },
+        data: {
+          front,
+          back,
+          cardType,
+          imageUrl: cardType === "image" ? card.imageUrl : null,
+          explanation,
+          reference: body.reference !== undefined ? body.reference : card.reference,
+          memoryBehaviorTag: body.memoryBehaviorTag !== undefined ? body.memoryBehaviorTag : card.memoryBehaviorTag,
+          personalNote: body.personalNote !== undefined ? body.personalNote : card.personalNote,
+          category: body.category ?? card.category,
+          difficulty: body.difficulty ?? card.difficulty,
+          clozeText,
+          caseStem,
+          cardData,
+          cardStatus: "DRAFT",
+          rejectionTag: null,
+          rejectionNote: null,
+        } as any,
+      }),
+    ]);
+
+    return {
+      id: updated.publicId,
+      front: updated.front,
+      back: updated.back,
+      explanation: updated.explanation,
+      reference: updated.reference,
+      memoryBehaviorTag: updated.memoryBehaviorTag,
+      personalNote: updated.personalNote,
+      category: updated.category,
+      difficulty: updated.difficulty,
+      cardType: updated.cardType,
+      clozeText: updated.clozeText,
+      caseStem: updated.caseStem,
+      cardData: updated.cardData,
+      imageUrl: updated.imageUrl,
+      cardStatus: (updated as any).cardStatus,
+      sortOrder: updated.sortOrder,
     };
   });
 

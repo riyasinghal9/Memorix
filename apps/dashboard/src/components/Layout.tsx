@@ -1,5 +1,4 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { useState } from "react";
 import { clearToken } from "../api";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -20,6 +19,7 @@ import {
   FolderTree,
   BarChart3,
   SquarePlus,
+  ClipboardCheck,
 } from "lucide-react";
 
 type NavItem = { path: string; label: string; Icon: LucideIcon; roles: string[] };
@@ -43,6 +43,7 @@ const contentNavItems: NavItem[] = [
   { path: "/content/stats",    label: "Pipeline Stats",  Icon: BarChart3,     roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
   { path: "/content/creators", label: "Creators",       Icon: PenLine,        roles: ["CONTENT_LEAD", "ADMIN"] },
   { path: "/content/taxonomy", label: "Taxonomy",       Icon: FolderTree,     roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/sop",      label: "Manage SOP",     Icon: ClipboardCheck, roles: ["CONTENT_LEAD", "ADMIN"] },
   { path: "/admin/users",      label: "Team & Permissions", Icon: ShieldCheck, roles: ["ADMIN"] },
 ];
 
@@ -66,7 +67,6 @@ export function Layout({
   userRole: string;
 }) {
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = () => {
     clearToken();
@@ -79,19 +79,7 @@ export function Layout({
 
   return (
     <div className="app-layout">
-      {/* Mobile hamburger */}
-      <button
-        className="mobile-menu-btn"
-        onClick={() => setMobileOpen((p) => !p)}
-        aria-label="Toggle menu"
-      >
-        {mobileOpen ? "✕" : "☰"}
-      </button>
-
-      {/* Overlay */}
-      {mobileOpen && <div className="sidebar-overlay" onClick={() => setMobileOpen(false)} />}
-
-      <aside className={`sidebar ${mobileOpen ? "sidebar-open" : ""}`}>
+      <aside className="sidebar">
         <div className="sidebar-logo">Memorix</div>
         <div className="sidebar-subtitle">Dashboard</div>
 
@@ -124,7 +112,6 @@ export function Layout({
                   key={path}
                   to={path}
                   className={`sidebar-link ${location.pathname === path ? "active" : ""}`}
-                  onClick={() => setMobileOpen(false)}
                 >
                   <Icon size={16} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                   {label}
@@ -145,7 +132,6 @@ export function Layout({
                   key={path}
                   to={path}
                   className={`sidebar-link ${location.pathname.startsWith(path) ? "active" : ""}`}
-                  onClick={() => setMobileOpen(false)}
                 >
                   <Icon size={16} strokeWidth={1.75} style={{ flexShrink: 0 }} />
                   {label}

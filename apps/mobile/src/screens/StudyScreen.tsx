@@ -18,6 +18,7 @@ import { usePreventScreenshots } from "../hooks/usePreventScreenshots";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { RichText } from "../components/RichText";
 import * as SecureStore from "expo-secure-store";
+import type { CardTypeData, TableCardData } from "@flashcards/shared";
 
 // Swipe thresholds
 const SWIPE_THRESHOLD      = 80;  // min horizontal drag to commit a grade
@@ -38,11 +39,45 @@ type QueueItem = {
     cardType?: string;
     category?: string;
     clozeText?: string | null;
+    caseStem?: string | null;
+    cardData?: CardTypeData | null;
     imageUrl?: string | null;
     audioUrl?: string | null;
   };
   progress: any | null;
 };
+
+function flowchartLabel(label: string, reveal: boolean) {
+  return label.replace(/\[([^\]]+)\]/g, (_match, hidden: string) => reveal ? hidden : "_______");
+}
+
+function getStudyTableLayout(table: TableCardData) {
+  const gridRows = [table.columns, ...table.rows];
+  const cellWidth = 110;
+  const merges = table.merges ?? [];
+  const rowHeights = gridRows.map((row, rowIndex) => {
+    let maxLines = 1;
+    row.forEach((text, columnIndex) => {
+      const merge = merges.find((item) => item.rowIndex === rowIndex && item.columnIndex === columnIndex);
+      const availableWidth = cellWidth * (merge?.columnSpan ?? 1) - 18;
+      const charactersPerLine = Math.max(8, Math.floor(availableWidth / 7));
+      maxLines = Math.max(maxLines, Math.ceil(text.length / charactersPerLine));
+    });
+    return Math.max(48, maxLines * 18 + 18);
+  });
+  const rowTops = rowHeights.map((_, rowIndex) =>
+    rowHeights.slice(0, rowIndex).reduce((total, height) => total + height, 0)
+  );
+  return {
+    gridRows,
+    merges,
+    rowHeights,
+    rowTops,
+    cellWidth,
+    width: table.columns.length * cellWidth,
+    height: rowHeights.reduce((total, height) => total + height, 0),
+  };
+}
 
 // grade: 1=Again, 3=Hard, 4=Good, 5=Easy
 // Zone: left/right from swipe direction · top/bottom from where finger starts
@@ -85,6 +120,8 @@ export function StudyScreen({ route, navigation }: Props) {
   const playerStatus = useAudioPlayerStatus(player);
   const isPlayingAudio = playerStatus.playing;
   const current = useMemo(() => queue[index]?.card ?? null, [queue, index]);
+  const currentTable = current?.cardData?.table ?? null;
+  const currentTableLayout = currentTable ? getStudyTableLayout(currentTable) : null;
 
   // Session tracking
   const sessionIdRef    = useRef<string>(Date.now().toString());
@@ -601,6 +638,14 @@ export function StudyScreen({ route, navigation }: Props) {
             >
               {/* Question */}
               <View style={s.questionSection}>
+                {current.caseStem && (
+                  <View style={{ marginBottom: 14, padding: 12, borderRadius: 10, backgroundColor: colors.bgInput }}>
+                    <Text style={{ marginBottom: 6, fontSize: t.tiny, fontWeight: "700", color: colors.textMuted }}>CASE STEM</Text>
+                    <RichText style={[s.questionText, { fontSize: t.body, color: colors.textSecondary }]}>
+                      {current.caseStem}
+                    </RichText>
+                  </View>
+                )}
                 {current.cardType === "cloze" && current.clozeText ? (
                   <Text style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
                     {current.clozeText.split("{{blank}}").map((part, i, arr) => (
@@ -618,6 +663,159 @@ export function StudyScreen({ route, navigation }: Props) {
                   <RichText style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
                     {current.front}
                   </RichText>
+                )}
+
+                {current.cardType === "flowchart" && current.cardData?.flowchart && (
+                  <View style={{ marginTop: 16 }}>
+                    {current.cardData.flowchart.nodes.map((node, nodeIndex) => {
+                      const flowchart = current.cardData?.flowchart;
+                      const outgoingEdges = flowchart?.edges.filter((edge) => edge.fromNodeId === node.id) ?? [];
+                      return (
+                        <View key={node.id}>
+                          <View
+                            style={{
+                              padding: 12,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                              borderRadius: node.kind === "decision" ? 22 : 10,
+                              backgroundColor: colors.bgCard,
+                            }}
+                          >
+                            {node.kind === "decision" && (
+                              <Text style={{ marginBottom: 4, fontSize: t.tiny, color: colors.textMuted }}>DECISION</Text>
+                            )}
+                            <Text style={{ fontSize: t.body, color: colors.text, fontWeight: "600" }}>
+                              {node.hideWholeNode && !showBack ? "________________" : flowchartLabel(node.label, showBack)}
+                            </Text>
+                          </View>
+                          {outgoingEdges.length > 0 && (
+                            <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 8, paddingVertical: 8 }}>
+                              {outgoingEdges.map((edge) => {
+                                const targetIndex = flowchart?.nodes.findIndex((target) => target.id === edge.toNodeId) ?? -1;
+                                if (targetIndex < 0) return null;
+                                const direction = targetIndex === nodeIndex + 1 ? "↓" : targetIndex > nodeIndex ? "↘" : "↗";
+                                return (
+                                  <View
+                                    key={`${edge.fromNodeId}-${edge.toNodeId}`}
+                                    style={{
+                                      paddingHorizontal: 9,
+                                      paddingVertical: 5,
+                                      borderWidth: 1,
+                                      borderColor: colors.border,
+                                      borderRadius: 999,
+                                      backgroundColor: colors.bgCard,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: t.caption, color: colors.textSecondary }}>
+                                      {edge.label || direction}
+                                    </Text>
+                                  </View>
+                                );
+                              })}
+                            </View>
+                          )}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {current.cardType === "table" && currentTable && currentTableLayout && (
+                  <ScrollView horizontal style={{ marginTop: 16 }} showsHorizontalScrollIndicator>
+                    <View style={{ width: currentTableLayout.width, height: currentTableLayout.height, position: "relative" }}>
+                      {currentTableLayout.gridRows.map((row, rowIndex) => {
+                        const rowCells = [];
+                        for (let columnIndex = 0; columnIndex < currentTable.columns.length; columnIndex += 1) {
+                          const merge = currentTableLayout.merges.find((item) =>
+                            rowIndex >= item.rowIndex
+                            && rowIndex < item.rowIndex + item.rowSpan
+                            && columnIndex >= item.columnIndex
+                            && columnIndex < item.columnIndex + item.columnSpan
+                          );
+                          const isMergeAnchor = merge?.rowIndex === rowIndex && merge.columnIndex === columnIndex;
+                          if (merge && !isMergeAnchor) {
+                            if (columnIndex === merge.columnIndex) {
+                              rowCells.push(
+                                <View
+                                  key={`merge-placeholder-${rowIndex}-${columnIndex}`}
+                                  style={{ width: currentTableLayout.cellWidth * merge.columnSpan, height: currentTableLayout.rowHeights[rowIndex] }}
+                                />
+                              );
+                            } else {
+                              rowCells.push(<View key={`covered-cell-${rowIndex}-${columnIndex}`} style={{ width: 0 }} />);
+                            }
+                            continue;
+                          }
+
+                          const width = currentTableLayout.cellWidth * (merge?.columnSpan ?? 1);
+                          if (merge && merge.rowSpan > 1) {
+                            rowCells.push(
+                              <View
+                                key={`rowspan-placeholder-${rowIndex}-${columnIndex}`}
+                                style={{ width, height: currentTableLayout.rowHeights[rowIndex] }}
+                              />
+                            );
+                            continue;
+                          }
+
+                          rowCells.push(
+                            <View
+                              key={`cell-${rowIndex}-${columnIndex}`}
+                              style={{
+                                width,
+                                height: currentTableLayout.rowHeights[rowIndex],
+                                justifyContent: "center",
+                                padding: 9,
+                                backgroundColor: rowIndex === 0 ? colors.accent + "20" : colors.bgCard,
+                                borderWidth: 1,
+                                borderColor: colors.border,
+                              }}
+                            >
+                              <Text style={{ fontSize: t.caption, color: rowIndex === 0 ? colors.text : colors.textSecondary, fontWeight: rowIndex === 0 ? "700" : "400" }}>
+                                {row[columnIndex] ?? ""}
+                              </Text>
+                            </View>
+                          );
+                        }
+                        return (
+                          <View
+                            key={`row-${rowIndex}`}
+                            style={{
+                              position: "absolute",
+                              top: currentTableLayout.rowTops[rowIndex],
+                              left: 0,
+                              width: currentTableLayout.width,
+                              height: currentTableLayout.rowHeights[rowIndex],
+                              flexDirection: "row",
+                            }}
+                          >
+                            {rowCells}
+                          </View>
+                        );
+                      })}
+                      {currentTableLayout.merges.filter((merge) => merge.rowSpan > 1).map((merge) => (
+                        <View
+                          key={`rowspan-${merge.rowIndex}-${merge.columnIndex}`}
+                          style={{
+                            position: "absolute",
+                            top: currentTableLayout.rowTops[merge.rowIndex],
+                            left: currentTableLayout.cellWidth * merge.columnIndex,
+                            width: currentTableLayout.cellWidth * merge.columnSpan,
+                            height: currentTableLayout.rowHeights.slice(merge.rowIndex, merge.rowIndex + merge.rowSpan).reduce((total, height) => total + height, 0),
+                            justifyContent: "center",
+                            padding: 9,
+                            backgroundColor: merge.rowIndex === 0 ? colors.accent + "20" : colors.bgCard,
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                          }}
+                        >
+                          <Text style={{ fontSize: t.caption, color: merge.rowIndex === 0 ? colors.text : colors.textSecondary, fontWeight: merge.rowIndex === 0 ? "700" : "400" }}>
+                            {currentTableLayout.gridRows[merge.rowIndex]?.[merge.columnIndex] ?? ""}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </ScrollView>
                 )}
 
                 {current.imageUrl && (
@@ -638,7 +836,7 @@ export function StudyScreen({ route, navigation }: Props) {
                     <View style={[s.dividerLine, { backgroundColor: colors.border }]} />
                   </View>
 
-                  {current.cardType !== "cloze" && (
+                  {current.cardType !== "cloze" && current.back?.trim() && (
                     <RichText style={[s.answerText, { fontSize: t.body + 1, color: colors.textSecondary }]}>
                       {current.back}
                     </RichText>

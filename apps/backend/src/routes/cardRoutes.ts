@@ -1,7 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { checkSopGuidelines } from "@flashcards/shared";
 import { prisma } from "../prisma.js";
 import { generatePublicId } from "../utils/publicId.js";
+import { clozeFront, parseClozeInput } from "../cloze.js";
+import { getSopSettings } from "../sopSettings.js";
 
 /** Generates a unique card publicId, retrying up to 5 times on collision. */
 async function uniqueCardPublicId(): Promise<string> {
@@ -14,41 +17,22 @@ async function uniqueCardPublicId(): Promise<string> {
   return generatePublicId(8);
 }
 
-// ── SOP Constants ──────────────────────────────────────────────────
-const QUESTION_MAX_CHARS = 500;
-const ANSWER_MAX_CHARS = 1000;
-const EXPLANATION_MAX_CHARS = 500;
-const MULTI_LINE_QUESTION_LIMIT = 3; // max line breaks in a question
-
-/** Validate SOP rules and return an array of violation messages. */
-function validateSOP(front: string, back: string, explanation?: string | null): string[] {
-  const violations: string[] = [];
-  if (front.length > QUESTION_MAX_CHARS)
-    violations.push(`Question exceeds ${QUESTION_MAX_CHARS} character limit (${front.length}).`);
-  if (back.length > ANSWER_MAX_CHARS)
-    violations.push(`Answer exceeds ${ANSWER_MAX_CHARS} character limit (${back.length}).`);
-  if (explanation && explanation.length > EXPLANATION_MAX_CHARS)
-    violations.push(`Explanation exceeds ${EXPLANATION_MAX_CHARS} character limit (${explanation.length}).`);
-  const lineBreaks = (front.match(/\n/g) || []).length;
-  if (lineBreaks >= MULTI_LINE_QUESTION_LIMIT)
-    violations.push(`Question has too many line breaks (${lineBreaks}). Max ${MULTI_LINE_QUESTION_LIMIT - 1} allowed.`);
-  // No arbitrary HTML/styling in plain text fields
-  if (/<[^>]+>/.test(front) || /<[^>]+>/.test(back))
-    violations.push("HTML tags are not allowed in question or answer fields.");
-  return violations;
+async function isStudent(userId: string): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return user?.role === "STUDENT";
 }
 
 const createCardSchema = z.object({
   deckId: z.string().min(1),
-  front: z.string().min(1).max(QUESTION_MAX_CHARS),
-  back: z.string().min(1).max(ANSWER_MAX_CHARS),
-  explanation: z.string().max(EXPLANATION_MAX_CHARS).optional().nullable(),
+  front: z.string().max(5000).optional().default(""),
+  back: z.string().max(5000).optional().default(""),
+  explanation: z.string().max(5000).optional().nullable(),
   difficulty: z.number().int().min(0).max(4).optional().default(0),
   imageUrl: z.string().url().optional().nullable(),
   audioUrl: z.string().url().optional().nullable(),
   cardType: z.enum(["basic", "cloze"]).optional().default("basic"),
   category: z.enum(["factual", "conceptual"]).optional().default("factual"),
-  clozeText: z.string().optional().nullable(),
+  clozeText: z.string().max(5000).optional().nullable(),
   personalNote: z.string().optional().nullable(),
   subjectId: z.string().optional().nullable(),
   topicId: z.string().optional().nullable(),
@@ -84,7 +68,7 @@ export async function cardRoutes(app: FastifyInstance) {
 
     const cards = await prisma.card.findMany({ 
       where: { deckId: deck.id },
-      orderBy: { updatedAt: "desc" } 
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
     });
     
     return cards.map(card => ({ ...card, id: card.publicId, deckId: deck.publicId }));
@@ -98,38 +82,46 @@ export async function cardRoutes(app: FastifyInstance) {
     const deck = await prisma.deck.findFirst({ where: { publicId: body.deckId, ownerUserId: userId } });
     if (!deck) return reply.code(403).send({ message: "You can only add cards to your own decks" });
 
-    // ── SOP enforcement ─────────────────────────────────────────────
-    const sopErrors = validateSOP(body.front, body.back, body.explanation);
-    if (sopErrors.length > 0) {
-      return reply.code(400).send({ message: "SOP violations detected", violations: sopErrors });
-    }
-
-    // For cloze cards, validate clozeText and auto-generate front/back if needed
+    // Cloze cards may provide their answer inline as [answer].
     let front = body.front;
     let back = body.back;
     let clozeText = body.clozeText;
 
     if (body.cardType === "cloze") {
-      if (!body.clozeText) {
-        return reply.code(400).send({ message: "Cloze cards require clozeText" });
+      const parsed = parseClozeInput(body.clozeText ?? body.front, body.back);
+      if (typeof parsed === "string") {
+        return reply.code(400).send({ message: parsed });
       }
-
-      // Validate {{blank}} syntax (not Anki-style {{c1::answer}})
-      if (!body.clozeText.includes("{{blank}}")) {
-        return reply.code(400).send({ message: 'Cloze text must contain at least one {{blank}} marker' });
-      }
-
-      // front shows clozeText with {{blank}} replaced by [...]
-      front = body.clozeText.replace(/\{\{blank\}\}/g, "[...]");
-      // back is the revealed answer (provided by the user in the back field)
-      back = body.back;
-      clozeText = body.clozeText;
+      clozeText = parsed.clozeText;
+      front = clozeFront(parsed.clozeText);
+      back = parsed.answer;
+    } else if (!front.trim() || !back.trim()) {
+      return reply.code(400).send({ message: "Both front and back are required." });
     }
 
+    if (!(await isStudent(userId))) {
+      const settings = await getSopSettings();
+      const violations = checkSopGuidelines(
+        body.cardType === "cloze" ? clozeText ?? "" : front,
+        back,
+        body.explanation ?? "",
+        settings,
+      );
+      if (violations.length > 0) {
+        return reply.code(400).send({ message: `Card does not meet the current SOP: ${violations.join(" ")}`, violations });
+      }
+    }
+
+    const lastCard = await prisma.card.findFirst({
+      where: { deckId: deck.id },
+      orderBy: [{ sortOrder: "desc" }, { createdAt: "desc" }],
+      select: { sortOrder: true },
+    });
     const card = await prisma.card.create({
       data: {
         publicId: await uniqueCardPublicId(),
         deckId: deck.id,
+        sortOrder: (lastCard?.sortOrder ?? -1) + 1,
         front,
         back,
         explanation: body.explanation ?? null,
@@ -151,9 +143,9 @@ export async function cardRoutes(app: FastifyInstance) {
 
   // Update a card
   const updateCardSchema = z.object({
-    front: z.string().min(1).max(QUESTION_MAX_CHARS).optional(),
-    back: z.string().min(1).max(ANSWER_MAX_CHARS).optional(),
-    explanation: z.string().max(EXPLANATION_MAX_CHARS).optional().nullable(),
+    front: z.string().min(1).max(5000).optional(),
+    back: z.string().min(1).max(5000).optional(),
+    explanation: z.string().max(5000).optional().nullable(),
     difficulty: z.number().int().min(0).max(4).optional(),
     category: z.enum(["factual", "conceptual"]).optional(),
     clozeText: z.string().optional().nullable(),
@@ -185,17 +177,12 @@ export async function cardRoutes(app: FastifyInstance) {
     const newFront = body.front ?? card.front;
     const newBack = body.back ?? card.back;
     const newExplanation = body.explanation !== undefined ? body.explanation : (card as any).explanation;
-    const writingErrors = [
-      ...validateWriting(newFront),
-      ...validateWriting(newBack),
-      ...validateWriting(newExplanation ?? ""),
-    ];
-    if (writingErrors.length > 0) {
-      return reply.code(400).send({ message: "Writing quality check failed", violations: [...new Set(writingErrors)] });
-    }
-    const sopErrors = validateSOP(newFront, newBack, newExplanation);
-    if (sopErrors.length > 0) {
-      return reply.code(400).send({ message: "SOP violations detected", violations: sopErrors });
+    if (!(await isStudent(userId))) {
+      const settings = await getSopSettings();
+      const violations = checkSopGuidelines(newFront, newBack, newExplanation ?? "", settings);
+      if (violations.length > 0) {
+        return reply.code(400).send({ message: `Card does not meet the current SOP: ${violations.join(" ")}`, violations });
+      }
     }
 
     // Snapshot current version before updating (with editedBy)
@@ -205,6 +192,9 @@ export async function cardRoutes(app: FastifyInstance) {
         front: card.front,
         back: card.back,
         clozeText: card.clozeText ?? null,
+        caseStem: card.caseStem,
+        cardData: card.cardData as any,
+        imageUrl: card.imageUrl,
         editedBy: userId,
       },
     });
@@ -408,25 +398,4 @@ export async function cardRoutes(app: FastifyInstance) {
       .sort((a, b) => b.matchScore - a.matchScore);
   });
 
-  const COMMON_TYPOS: Record<string, string> = {
-    teh: "the", recieve: "receive", recieved: "received", seperate: "separate", occured: "occurred",
-    occurence: "occurrence", definately: "definitely", accomodate: "accommodate", adress: "address",
-    grammer: "grammar", untill: "until", wich: "which", becuase: "because", begining: "beginning",
-    commited: "committed", enviroment: "environment", goverment: "government", independant: "independent",
-    neccessary: "necessary", possble: "possible", recomend: "recommend", succesful: "successful",
-    transfered: "transferred", writting: "writing", alot: "a lot",
-  };
-
-  function validateWriting(text: string): string[] {
-    const warnings: string[] = [];
-    const clean = text.trim();
-    if (!clean) return warnings;
-    if (/\s{2,}/.test(clean)) warnings.push("Repeated spaces are not allowed.");
-    if (/\s[,.!?;]/.test(clean)) warnings.push("Remove spaces before punctuation.");
-    if (/^[a-z]/.test(clean)) warnings.push("Text must start with a capital letter.");
-    for (const word of clean.toLowerCase().match(/[a-z]+/g) ?? []) {
-      if (COMMON_TYPOS[word]) warnings.push(`Spelling mistake: ${word} should be ${COMMON_TYPOS[word]}.`);
-    }
-    return [...new Set(warnings)].slice(0, 8);
-  }
 }

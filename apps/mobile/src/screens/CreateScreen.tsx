@@ -10,6 +10,8 @@ import { FolderOpen, ChevronDown, Layers, BookOpen } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
 import { FormattingToolbar } from "../components/FormattingToolbar";
 import { useTheme } from "../hooks/useTheme";
+import { useSopConfiguration } from "../hooks/useSopConfiguration";
+import { checkSopGuidelines } from "@flashcards/shared";
 
 type Props = CompositeScreenProps<BottomTabScreenProps<TabParamList, "Create">, NativeStackScreenProps<RootStackParamList>>;
 type Flashcard = { id: string; front: string; back: string; category: "factual" | "conceptual" };
@@ -18,6 +20,7 @@ type Deck = { id: string; title: string };
 export function CreateScreen({ navigation }: Props) {
   const { typography: t, scale, contentMaxWidth, horizontalPadding } = useResponsive();
   const { colors } = useTheme();
+  const { settings: sopSettings, shouldEnforce: enforceSop } = useSopConfiguration();
   const [activeTab, setActiveTab] = useState<"deck" | "flashcard">("deck");
   const [deckTitle, setDeckTitle] = useState("");
   const [deckDescription, setDeckDescription] = useState("");
@@ -64,6 +67,13 @@ export function CreateScreen({ navigation }: Props) {
     if (!selectedDeckId) { Alert.alert("No Deck", "Create a deck first in the 'New Deck' tab."); return; }
     const valid = flashcards.filter((f) => f.front.trim() && f.back.trim());
     if (valid.length === 0) { Alert.alert("Empty Cards", "Fill in at least one card."); return; }
+    const writingWarnings = enforceSop
+      ? valid.flatMap((fc) => checkSopGuidelines(fc.front, fc.back, "", sopSettings))
+      : [];
+    if (writingWarnings.length > 0) {
+      Alert.alert("Writing Check", [...new Set(writingWarnings)].join("\n"));
+      return;
+    }
     setIsCreating(true);
     try {
       const results = await Promise.allSettled(
@@ -209,6 +219,7 @@ export function CreateScreen({ navigation }: Props) {
                     placeholder="Front (question)..."
                     placeholderTextColor={colors.textMuted}
                     value={fc.front}
+                    maxLength={enforceSop ? sopSettings.questionMaxChars : undefined}
                     onChangeText={(v) => updateFlashcard(fc.id, "front", v)}
                     onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setActiveSelection((prev) => ({ ...prev, [fc.id]: { ...prev[fc.id], front: sel } })); }}
                     multiline
@@ -225,6 +236,7 @@ export function CreateScreen({ navigation }: Props) {
                     placeholder="Back (answer)..."
                     placeholderTextColor={colors.textMuted}
                     value={fc.back}
+                    maxLength={enforceSop ? sopSettings.answerMaxChars : undefined}
                     onChangeText={(v) => updateFlashcard(fc.id, "back", v)}
                     onSelectionChange={(e) => { const sel = e.nativeEvent.selection; setActiveSelection((prev) => ({ ...prev, [fc.id]: { ...prev[fc.id], back: sel } })); }}
                     multiline

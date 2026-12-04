@@ -5,8 +5,8 @@
       "ES2020"
     ],
     "jsx": "react-native",
-    "module": "Node16",
-    "moduleResolution": "node16",
+    "module": "preserve",
+    "moduleResolution": "bundler",
     "strict": false,
     "esModuleInterop": true,
     "skipLibCheck": true,

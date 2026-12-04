@@ -18,6 +18,7 @@ import { TaxonomyPage } from "./pages/TaxonomyPage";
 import { ContentStatsPage } from "./pages/ContentStatsPage";
 import { TeamPermissionsPage } from "./pages/TeamPermissionsPage";
 import { CreateContentPage } from "./pages/CreateContentPage";
+import { SopManagementPage } from "./pages/SopManagementPage";
 import { EmployeeOnboardingPage } from "./pages/EmployeeOnboardingPage";
 import { SetPasswordPage } from "./pages/SetPasswordPage";
 import { EmployeeProfilePage } from "./pages/EmployeeProfilePage";
@@ -101,6 +102,9 @@ export function App() {
           } />
           <Route path="/content/create" element={
             <RequireRole allowed={["CONTENT_LEAD", "ADMIN"]}><CreateContentPage /></RequireRole>
+          } />
+          <Route path="/content/sop" element={
+            <RequireRole allowed={REVIEWER_ROLES}><SopManagementPage /></RequireRole>
           } />
 
           {/* Review Queue + Creators — CONTENT_LEAD and above */}

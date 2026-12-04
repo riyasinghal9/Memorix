@@ -72,36 +72,42 @@ model Deck {
 }
 
 model Card {
-  id            String         @id @default(cuid())
-  publicId      String         @unique @default(cuid())
-  deckId        String
-  front         String
-  back          String
-  imageUrl      String?
-  audioUrl      String?
-  cardType      String         @default("basic")
-  category      String         @default("factual")
-  clozeText     String?
-  personalNote  String?
-  explanation   String?
-  difficulty    Int            @default(0)
-  subjectId     String?
-  topicId       String?
-  subtopicId    String?
-  cardStatus    String         @default("DRAFT")
-  rejectionTag  String?
-  rejectionNote String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  bookmarks     Bookmark[]
-  deck          Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
-  mediaUrls     CardMedia[]
-  progress      CardProgress[]
-  versions      CardVersion[]
-  reviewEvents  ReviewEvent[]
-  tags          Tag[]          @relation("CardToTag")
+  id                String         @id @default(cuid())
+  publicId          String         @unique @default(cuid())
+  deckId            String
+  front             String
+  back              String
+  imageUrl          String?
+  audioUrl          String?
+  cardType          String         @default("basic")
+  category          String         @default("factual")
+  clozeText         String?
+  caseStem          String?
+  cardData          Json?
+  personalNote      String?
+  reference         String?
+  memoryBehaviorTag String?
+  explanation       String?
+  difficulty        Int            @default(0)
+  subjectId         String?
+  topicId           String?
+  subtopicId        String?
+  cardStatus        String         @default("DRAFT")
+  sortOrder         Int            @default(0)
+  rejectionTag      String?
+  rejectionNote     String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  bookmarks         Bookmark[]
+  deck              Deck           @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  mediaUrls         CardMedia[]
+  progress          CardProgress[]
+  versions          CardVersion[]
+  reviewEvents      ReviewEvent[]
+  tags              Tag[]          @relation("CardToTag")
 
   @@index([deckId])
+  @@index([deckId, sortOrder])
   @@index([publicId])
 }
 
@@ -217,6 +223,9 @@ model CardVersion {
   front     String
   back      String
   clozeText String?
+  caseStem  String?
+  cardData  Json?
+  imageUrl  String?
   editedAt  DateTime @default(now())
   card      Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
@@ -318,42 +327,59 @@ model OtpToken {
 }
 
 model TeamOnboarding {
-  id                 String   @id @default(cuid())
-  inviteTokenHash    String   @unique
-  fullName           String
-  personalEmail      String   @unique
-  phoneNumber        String?
-  dateOfBirth        String?
-  currentAddress     String?
-  permanentAddress   String?
-  profilePhotoUrl    String?
+  id                     String    @id @default(cuid())
+  inviteTokenHash        String    @unique
+  fullName               String
+  personalEmail          String    @unique
+  phoneNumber            String?
+  dateOfBirth            String?
+  currentAddress         String?
+  permanentAddress       String?
+  profilePhotoUrl        String?
   emergencyContactName   String?
   emergencyContactPhone  String?
-  sensitiveEncrypted String?
-  employeeId         String   @unique
-  memorixUserId      String?
-  loginEmail         String?
-  department         String?
-  designation        String?
-  joiningDate        String?
-  employmentType     String?
-  reportingManagerId String?
-  workLocation       String?
+  sensitiveEncrypted     String?
+  employeeId             String    @unique
+  memorixUserId          String?
+  loginEmail             String?
+  department             String?
+  designation            String?
+  joiningDate            String?
+  employmentType         String?
+  reportingManagerId     String?
+  workLocation           String?
   salaryDetailsEncrypted String?
-  role               String   @default("CONTENT_CREATOR")
-  permissions        Json     @default("{}")
-  documents          Json     @default("[]")
-  status             String   @default("INVITED")
-  personalCompletedAt DateTime?
-  verifiedAt         DateTime?
-  accountActivatedAt DateTime?
-  offboardingDate    DateTime?
-  createdBy          String
-  lastModifiedBy     String?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  role                   String    @default("CONTENT_CREATOR")
+  permissions            Json      @default("{}")
+  documents              Json      @default("[]")
+  status                 String    @default("INVITED")
+  personalCompletedAt    DateTime?
+  verifiedAt             DateTime?
+  accountActivatedAt     DateTime?
+  offboardingDate        DateTime?
+  createdBy              String
+  lastModifiedBy         String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   @@index([personalEmail])
   @@index([status])
   @@index([employeeId])
+}
+
+model SopConfiguration {
+  id                        String   @id @default("global")
+  questionMaxChars          Int      @default(500)
+  answerMaxChars            Int      @default(1000)
+  explanationMaxChars       Int      @default(500)
+  questionMaxLineBreaks     Int      @default(2)
+  endingPunctuationMinChars Int      @default(80)
+  disallowHtml              Boolean  @default(true)
+  checkRepeatedSpaces       Boolean  @default(true)
+  checkPunctuationSpacing   Boolean  @default(true)
+  requireCapitalizedStart   Boolean  @default(true)
+  checkRepeatedWords        Boolean  @default(true)
+  checkCommonTypos          Boolean  @default(true)
+  requireEndingPunctuation  Boolean  @default(true)
+  updatedAt                 DateTime @default(now()) @updatedAt
 }

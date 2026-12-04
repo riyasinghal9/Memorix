@@ -9,6 +9,8 @@ import { useResponsive } from "../../hooks/useResponsive";
 import { useTheme } from "../../hooks/useTheme";
 import { RichText } from "../RichText";
 import type { Card } from "./DeckTypes";
+import { useSopConfiguration } from "../../hooks/useSopConfiguration";
+import { checkSopGuidelines } from "@flashcards/shared";
 
 type Props = {
   cards: Card[];
@@ -20,6 +22,7 @@ type Props = {
 export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
   const { typography: t, scale, gridColumns } = useResponsive();
   const { colors } = useTheme();
+  const { settings: sopSettings, shouldEnforce: enforceSop } = useSopConfiguration();
 
   const [flippedCard, setFlippedCard]   = useState<string | null>(null);
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
@@ -61,6 +64,13 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
     if (!editingCardId) return;
     if (!editFront.trim() || !editBack.trim()) {
       Alert.alert("Missing Info", "Front and back are required.");
+      return;
+    }
+    const writingWarnings = enforceSop
+      ? checkSopGuidelines(editFront, editBack, "", sopSettings)
+      : [];
+    if (writingWarnings.length > 0) {
+      Alert.alert("Writing Check", [...new Set(writingWarnings)].join("\n"));
       return;
     }
     try {
@@ -114,6 +124,7 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
         >
           <TextInput
             value={editFront}
+            maxLength={enforceSop ? sopSettings.questionMaxChars : undefined}
             onChangeText={setEditFront}
             style={[s.input, { fontSize: t.label, marginBottom: 8, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
             placeholder="Front (question)"
@@ -123,6 +134,7 @@ export function CardListSection({ cards, loading, isOwner, onRefresh }: Props) {
           />
           <TextInput
             value={editBack}
+            maxLength={enforceSop ? sopSettings.answerMaxChars : undefined}
             onChangeText={setEditBack}
             style={[s.input, { fontSize: t.label, marginBottom: 8, backgroundColor: colors.bgInput, borderColor: colors.border, color: colors.text }]}
             placeholder="Back (answer)"

@@ -1,3 +1,5 @@
+import type { CardType, CardTypeData, MemoryBehaviorTag, SopSettings } from "@flashcards/shared";
+
 const API_BASE = "/api";
 
 let token: string | null = localStorage.getItem("dashboard_token");
@@ -88,14 +90,34 @@ export const api = {
 
   // Content governance
   contentDecks: () => fetcher<any[]>("/content/decks"),
+  sopSettings: () => fetcher<SopSettings>("/content/sop"),
+  updateSopSettings: (settings: SopSettings) =>
+    fetcher<SopSettings>("/content/sop", { method: "PUT", body: JSON.stringify(settings) }),
+  tags: () => fetcher<{ id: string; name: string }[]>("/tags"),
   createContentDeck: (body: { title: string; description?: string; creatorId?: string; targetCardCount?: number; deadline?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
     fetcher<any>("/content/decks", { method: "POST", body: JSON.stringify(body) }),
   renameContentDeck: (deckId: string, title: string, description?: string) =>
     fetcher<any>(`/content/decks/${deckId}`, { method: "PUT", body: JSON.stringify({ title, description }) }),
+  updateContentDeck: (deckId: string, body: { title: string; description: string | null; creatorId: string | null; targetCardCount: number | null; deadline: string | null; subjectId: string | null; topicId: string | null; subtopicId: string | null }) =>
+    fetcher<any>(`/content/decks/${deckId}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteContentDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}`, { method: "DELETE" }),
-  createContentCard: (deckId: string, body: { front: string; back: string; explanation?: string; difficulty?: number; cardType?: "basic" | "cloze"; category?: "factual" | "conceptual"; clozeText?: string; personalNote?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
+  createContentCard: (deckId: string, body: { front?: string; back?: string; explanation?: string; difficulty?: number; cardType?: CardType; category?: "factual" | "conceptual"; clozeText?: string; caseStem?: string; cardData?: CardTypeData; reference?: string; memoryBehaviorTag?: MemoryBehaviorTag; tagIds?: string[]; personalNote?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
     fetcher<any>(`/content/decks/${deckId}/cards`, { method: "POST", body: JSON.stringify(body) }),
+  uploadContentCardImage: async (cardId: string, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${API_BASE}/content/cards/${cardId}/image`, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || `Image upload failed: ${response.status}`);
+    return result as { imageUrl: string };
+  },
   submitDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}/submit`, { method: "POST" }),
   startReview: (deckId: string) =>
@@ -109,6 +131,10 @@ export const api = {
   assignDeck: (deckId: string, body: { creatorId: string; targetCardCount?: number; deadline?: string }) =>
     fetcher<any>(`/content/decks/${deckId}/assign`, { method: "POST", body: JSON.stringify(body) }),
   contentDeckCards: (deckId: string) => fetcher<any[]>(`/content/decks/${deckId}/cards`),
+  reorderContentCards: (deckId: string, cardIds: string[]) =>
+    fetcher<{ ok: boolean }>(`/content/decks/${deckId}/cards/reorder`, { method: "PUT", body: JSON.stringify({ cardIds }) }),
+  updateContentCard: (cardId: string, body: { cardType?: CardType; front?: string; back?: string; explanation?: string | null; reference?: string | null; memoryBehaviorTag?: MemoryBehaviorTag | null; personalNote?: string | null; category?: "factual" | "conceptual"; difficulty?: number; clozeText?: string | null; caseStem?: string | null; cardData?: CardTypeData | null }) =>
+    fetcher<any>(`/content/cards/${cardId}`, { method: "PUT", body: JSON.stringify(body) }),
   approveCard: (cardId: string) =>
     fetcher<any>(`/content/cards/${cardId}/approve`, { method: "POST" }),
   rejectCard: (cardId: string, rejectionTag: string, rejectionNote?: string) =>
