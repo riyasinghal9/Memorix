@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
@@ -29,6 +30,8 @@ export function EmployeeProfilePage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [activating, setActivating] = useState(false);
+  const [activationResult, setActivationResult] = useState<{ activationUrl: string; loginEmail: string } | null>(null);
   const [error, setError] = useState("");
   const [form, setForm] = useState<Record<string, string>>({});
   const [uploadingDocument, setUploadingDocument] = useState<string | null>(null);
@@ -92,6 +95,35 @@ export function EmployeeProfilePage() {
     }
   }
 
+  async function activateAsTeamMember() {
+    if (!employee) return;
+    setActivating(true);
+    setError("");
+    try {
+      const res = await api.activateOnboarding(employee.id);
+      setActivationResult({ activationUrl: res.activationUrl, loginEmail: res.loginEmail });
+      setEmployee(res.onboarding);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setActivating(false);
+    }
+  }
+
+  async function verifyEmployee() {
+    if (!employee) return;
+    setActivating(true);
+    setError("");
+    try {
+      const updated = await api.verifyOnboarding(employee.id);
+      setEmployee(updated);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setActivating(false);
+    }
+  }
+
   async function remove() {
     if (!employee) return;
     if (!window.confirm(`Delete ${employee.fullName} and all linked portal access?`)) return;
@@ -127,24 +159,105 @@ export function EmployeeProfilePage() {
 
   return (
     <div>
-      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-        <div>
-          <button onClick={() => navigate("/admin/users")} style={{ border: 0, background: "none", color: "var(--accent)", cursor: "pointer", padding: 0, marginBottom: 8 }}>← Back to Team & Permissions</button>
+      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+          <button
+            type="button"
+            onClick={() => navigate("/admin/users")}
+            aria-label="Back to Team & Permissions"
+            title="Back to Team & Permissions"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              border: "1px solid var(--border)",
+              background: "var(--bg-card)",
+              color: "var(--text)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
           {employee.profilePhotoUrl && (
-            <img src={uploadedUrl(employee.profilePhotoUrl)} alt={employee.fullName} style={{ width: 84, height: 84, borderRadius: 16, objectFit: "cover", border: "1px solid var(--border)", marginBottom: 10 }} />
+            <img src={uploadedUrl(employee.profilePhotoUrl)} alt={employee.fullName} style={{ width: 48, height: 48, borderRadius: 12, objectFit: "cover", border: "1px solid var(--border)", flexShrink: 0 }} />
           )}
-          <h1>{employee.fullName}</h1>
-          <p>{employee.personalEmail} · {employee.employeeId}</p>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: 22, lineHeight: 1.2 }}>{employee.fullName}</h1>
+            <p style={{ margin: "2px 0 0", fontSize: 13, color: "var(--text-secondary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {employee.personalEmail} · {employee.employeeId}
+            </p>
+          </div>
         </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => setEditing(true)} style={{ border: "1px solid var(--blue)", background: "transparent", color: "var(--blue)", borderRadius: 8, padding: "9px 14px", fontWeight: 700, cursor: "pointer" }}>Edit Employee</button>
-          <button onClick={remove} style={{ border: "1px solid var(--red)", background: "transparent", color: "var(--red)", borderRadius: 8, padding: "9px 14px", fontWeight: 700, cursor: "pointer" }}>Delete Employee</button>
+        <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+          <button onClick={() => setEditing(true)} className="btn-secondary" style={{ whiteSpace: "nowrap" }}>Edit Employee</button>
+          <button onClick={remove} style={{ border: "1px solid var(--red)", background: "transparent", color: "var(--red)", borderRadius: 8, padding: "8px 14px", fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>Delete Employee</button>
         </div>
       </div>
 
       {error && <div style={{ background: "rgba(239,68,68,.1)", border: "1px solid var(--red)", borderRadius: 8, padding: "10px 14px", marginBottom: 16, color: "var(--red)" }}>{error}</div>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+        <section className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+              <span className={`badge ${employee.status === "HR_VERIFIED" || employee.status === "EMPLOYMENT_DETAILS_COMPLETE" ? "badge-green" : employee.status === "ACCOUNT_ACTIVATION_PENDING" ? "badge-blue" : "badge-yellow"}`}>
+                {String(employee.status || "").replace(/_/g, " ")}
+              </span>
+              {employee.memorixUserId && <span className="badge badge-green">Portal Account Linked</span>}
+            </div>
+            <div style={{ fontSize: 13, color: "var(--text-secondary)" }}>
+              {employee.status === "PERSONAL_DETAILS_SUBMITTED"
+                ? "Verify personal details first, then activate their Memorix team account."
+                : employee.status === "HR_VERIFIED" || employee.status === "EMPLOYMENT_DETAILS_COMPLETE"
+                  ? "HR verification is complete. Activate to add this person to the Team & Permissions list and generate their password setup link."
+                  : employee.status === "ACCOUNT_ACTIVATION_PENDING"
+                    ? `Portal account created (${employee.loginEmail}). Waiting for the member to set their password.`
+                    : "Onboarding in progress."}
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {employee.status === "PERSONAL_DETAILS_SUBMITTED" && (
+              <button onClick={verifyEmployee} disabled={activating} className="btn-primary">
+                {activating ? "Verifying..." : "Verify HR Details"}
+              </button>
+            )}
+            {(employee.status === "HR_VERIFIED" || employee.status === "EMPLOYMENT_DETAILS_COMPLETE") && !employee.memorixUserId && (
+              <button onClick={activateAsTeamMember} disabled={activating} className="btn-primary">
+                {activating ? "Activating..." : "Activate as Team Member"}
+              </button>
+            )}
+          </div>
+        </section>
+
+        {activationResult && (
+          <section className="card" style={{ borderColor: "var(--green)" }}>
+            <h2 style={{ fontSize: 16, color: "var(--green)", marginBottom: 8 }}>Team Member Account Created</h2>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 10 }}>
+              Login email: <b>{activationResult.loginEmail}</b>. Share this 24-hour setup link so they can set their password:
+            </p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <input value={activationResult.activationUrl} readOnly style={{ flex: "1 1 320px" }} />
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => navigator.clipboard?.writeText(activationResult.activationUrl)}
+              >
+                Copy Link
+              </button>
+              <a
+                href={`mailto:${employee.personalEmail}?subject=Activate your Memorix portal account&body=${encodeURIComponent(`Hi ${employee.fullName},\n\nSet your Memorix password and sign in here:\n${activationResult.activationUrl}\n\nThank you.`)}`}
+                className="btn-secondary"
+                style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+              >
+                Share by Email
+              </a>
+            </div>
+          </section>
+        )}
         <section className="card">
           <h2 style={{ fontSize: 17, marginBottom: 14 }}>Personal & Contact Details</h2>
           {fields([
@@ -237,11 +350,13 @@ export function EmployeeProfilePage() {
               ].map(([key, label]) => (
                 <div className="form-group" key={key}><label>{label}</label>
                   {key === "department" ? (
-                    <select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} style={inputStyle}>
+                    <select value={form.department || ""} onChange={(e) => setForm({ ...form, department: e.target.value })} style={inputStyle}>
+                      <option value="">Select department</option>
                       {DEPARTMENT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                     </select>
                   ) : key === "designation" ? (
-                    <select value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} style={inputStyle}>
+                    <select value={form.designation || ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} style={inputStyle}>
+                      <option value="">Select designation</option>
                       {DESIGNATION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                     </select>
                   ) : (
@@ -249,14 +364,12 @@ export function EmployeeProfilePage() {
                   )}
                 </div>
               ))}
-              <div className="form-group"><label>Department</label><select value={form.department || ""} onChange={(e) => setForm({ ...form, department: e.target.value })} style={inputStyle}><option value="">Select department</option>{DEPARTMENT_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></div>
-              <div className="form-group"><label>Designation</label><select value={form.designation || ""} onChange={(e) => setForm({ ...form, designation: e.target.value })} style={inputStyle}><option value="">Select designation</option>{DESIGNATION_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}</select></div>
-              <div className="form-group"><label>Current Address</label><textarea value={form.currentAddress || ""} onChange={(e) => setForm({ ...form, currentAddress: e.target.value })} style={inputStyle} /></div>
-              <div className="form-group"><label>Permanent Address</label><textarea value={form.permanentAddress || ""} onChange={(e) => setForm({ ...form, permanentAddress: e.target.value })} style={inputStyle} /></div>
+              <div className="form-group"><label>Current Address</label><textarea rows={2} value={form.currentAddress || ""} onChange={(e) => setForm({ ...form, currentAddress: e.target.value })} style={inputStyle} /></div>
+              <div className="form-group"><label>Permanent Address</label><textarea rows={2} value={form.permanentAddress || ""} onChange={(e) => setForm({ ...form, permanentAddress: e.target.value })} style={inputStyle} /></div>
             </div>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
-              <button onClick={() => setEditing(false)} style={{ border: "1px solid var(--border)", background: "transparent", borderRadius: 8, padding: "10px 14px", cursor: "pointer" }}>Cancel</button>
-              <button onClick={save} disabled={saving} style={{ border: 0, background: "var(--accent)", color: "#fff", borderRadius: 8, padding: "10px 14px", fontWeight: 700, cursor: "pointer" }}>{saving ? "Saving..." : "Save Changes"}</button>
+              <button onClick={() => setEditing(false)} className="btn-secondary">Cancel</button>
+              <button onClick={save} disabled={saving} className="btn-primary">{saving ? "Saving..." : "Save Changes"}</button>
             </div>
           </div>
         </div>

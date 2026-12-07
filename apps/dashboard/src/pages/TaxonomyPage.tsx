@@ -1,37 +1,52 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useEducatorWorkspace } from "../context/EducatorWorkspaceContext";
 
 type Subtopic = { id: string; name: string; topicId: string };
 type Topic = { id: string; name: string; subjectId: string; subtopics: Subtopic[] };
 type Subject = { id: string; name: string; topics: Topic[] };
 
 export function TaxonomyPage() {
+  const { educators, activeTrackId, activeTrack } = useEducatorWorkspace();
   const [taxonomy, setTaxonomy] = useState<Subject[]>([]);
   const [loading, setLoading] = useState(true);
   const [newSubject, setNewSubject] = useState("");
   const [newTopics, setNewTopics] = useState<Record<string, string>>({});
   const [newSubtopics, setNewSubtopics] = useState<Record<string, string>>({});
+  const [cloneSourceId, setCloneSourceId] = useState("");
+  const [cloning, setCloning] = useState(false);
   const [error, setError] = useState("");
 
   async function load() {
     setLoading(true);
     try {
-      const data = await api.getTaxonomy();
+      const data = await api.getTaxonomy(activeTrackId || undefined);
       setTaxonomy(data);
     } catch { setTaxonomy([]); }
     finally { setLoading(false); }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [activeTrackId]);
 
   async function addSubject() {
     if (!newSubject.trim()) return;
     setError("");
     try {
-      await api.createSubject(newSubject.trim());
+      await api.createSubject(newSubject.trim(), activeTrackId || undefined);
       setNewSubject("");
       await load();
     } catch (e: any) { setError(e.message); }
+  }
+
+  async function handleCloneTaxonomy() {
+    if (!cloneSourceId || !activeTrackId) return;
+    setCloning(true);
+    setError("");
+    try {
+      await api.cloneTaxonomy(cloneSourceId, activeTrackId);
+      await load();
+    } catch (e: any) { setError(e.message); }
+    finally { setCloning(false); }
   }
 
   async function addTopic(subjectId: string) {
@@ -87,9 +102,35 @@ export function TaxonomyPage() {
         </div>
       )}
 
-      {/* Add subject */}
+      {/* Add subject + Clone from another educator */}
       <div className="card" style={{ marginBottom: 20, padding: 16 }}>
-        <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 12 }}>Add Subject</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 12 }}>
+          <div style={{ fontWeight: 600, fontSize: 14 }}>
+            Add Subject {activeTrack ? `for ${activeTrack.name} (${activeTrack.stream})` : ""}
+          </div>
+          {educators.filter((e) => e.id !== activeTrackId).length > 0 && activeTrackId && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <select
+                value={cloneSourceId}
+                onChange={(e) => setCloneSourceId(e.target.value)}
+                style={{ ...inputStyle, width: "auto", fontSize: 12.5, padding: "5px 8px" }}
+              >
+                <option value="">Clone taxonomy from…</option>
+                {educators.filter((e) => e.id !== activeTrackId).map((ed) => (
+                  <option key={ed.id} value={ed.id}>{ed.name} ({ed.stream})</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleCloneTaxonomy}
+                disabled={!cloneSourceId || cloning}
+                style={{ ...btnPrimary, padding: "6px 12px", fontSize: 12.5 }}
+              >
+                {cloning ? "Cloning…" : "Clone"}
+              </button>
+            </div>
+          )}
+        </div>
         <div style={{ display: "flex", gap: 8 }}>
           <input
             value={newSubject}

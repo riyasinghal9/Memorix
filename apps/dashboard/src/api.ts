@@ -1,4 +1,4 @@
-import type { CardType, CardTypeData, MemoryBehaviorTag, SopSettings } from "@flashcards/shared";
+import type { CardCategory, CardType, CardTypeData, ChallengeTag, DifficultyTag, EducatorTrack, ExamRelevanceTag, MemoryBehaviorTag, PyqExam, PyqMonth, SopFieldIssue, SopSettings } from "@flashcards/shared";
 
 const API_BASE = "/api";
 
@@ -88,13 +88,37 @@ export const api = {
   cohort: (params?: Record<string, string>) =>
     fetcher<any>(`/dashboard/cohort${qs(params)}`),
 
+  // Educator Tracks
+  educators: () => fetcher<EducatorTrack[]>("/content/educators"),
+  createEducator: (body: { name: string; brandName?: string | null; stream: string; ssSubjects?: string[]; userEmail?: string | null }) =>
+    fetcher<EducatorTrack>("/content/educators", { method: "POST", body: JSON.stringify(body) }),
+  updateEducator: (id: string, body: { name: string; brandName?: string | null; stream: string; ssSubjects?: string[]; userEmail?: string | null }) =>
+    fetcher<EducatorTrack>(`/content/educators/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteEducator: (id: string) =>
+    fetcher<{ ok: boolean }>(`/content/educators/${id}`, { method: "DELETE" }),
+
   // Content governance
-  contentDecks: () => fetcher<any[]>("/content/decks"),
+  contentDecks: (params?: { educatorTrackId?: string; ssSubject?: string }) =>
+    fetcher<any[]>(`/content/decks${qs(params as Record<string, string> | undefined)}`),
   sopSettings: () => fetcher<SopSettings>("/content/sop"),
   updateSopSettings: (settings: SopSettings) =>
     fetcher<SopSettings>("/content/sop", { method: "PUT", body: JSON.stringify(settings) }),
+  sopAudit: () =>
+    fetcher<{
+      totalCards: number;
+      nonCompliantCount: number;
+      items: Array<{
+        cardId: string;
+        deckId: string;
+        deckTitle: string;
+        subject: string;
+        cardType: CardType;
+        front: string;
+        issues: SopFieldIssue[];
+      }>;
+    }>("/content/sop/audit"),
   tags: () => fetcher<{ id: string; name: string }[]>("/tags"),
-  createContentDeck: (body: { title: string; description?: string; creatorId?: string; targetCardCount?: number; deadline?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
+  createContentDeck: (body: { title: string; description?: string; creatorId?: string; targetCardCount?: number; deadline?: string; subjectId?: string; topicId?: string; subtopicId?: string; educatorTrackId?: string; ssSubject?: string; sequenceOrder?: number }) =>
     fetcher<any>("/content/decks", { method: "POST", body: JSON.stringify(body) }),
   renameContentDeck: (deckId: string, title: string, description?: string) =>
     fetcher<any>(`/content/decks/${deckId}`, { method: "PUT", body: JSON.stringify({ title, description }) }),
@@ -102,7 +126,7 @@ export const api = {
     fetcher<any>(`/content/decks/${deckId}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteContentDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}`, { method: "DELETE" }),
-  createContentCard: (deckId: string, body: { front?: string; back?: string; explanation?: string; difficulty?: number; cardType?: CardType; category?: "factual" | "conceptual"; clozeText?: string; caseStem?: string; cardData?: CardTypeData; reference?: string; memoryBehaviorTag?: MemoryBehaviorTag; tagIds?: string[]; personalNote?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
+  createContentCard: (deckId: string, body: { front?: string; back?: string; explanation?: string; difficulty?: number; difficultyTag?: DifficultyTag | string; challengeTag?: ChallengeTag | string; forgetabilityProbability?: number; isPyq?: boolean; pyqExam?: PyqExam | string; pyqOtherExam?: string; pyqMonth?: PyqMonth; pyqYear?: number; cardType?: CardType; category?: CardCategory | string; clozeText?: string; caseStem?: string; cardData?: CardTypeData; reference?: string; memoryBehaviorTag?: MemoryBehaviorTag | string; examRelevanceTags?: (ExamRelevanceTag | string)[]; tagIds?: string[]; personalNote?: string; subjectId?: string; topicId?: string; subtopicId?: string }) =>
     fetcher<any>(`/content/decks/${deckId}/cards`, { method: "POST", body: JSON.stringify(body) }),
   uploadContentCardImage: async (cardId: string, file: File) => {
     const formData = new FormData();
@@ -124,6 +148,10 @@ export const api = {
     fetcher<any>(`/content/decks/${deckId}/start-review`, { method: "POST" }),
   approveDeck: (deckId: string) =>
     fetcher<any>(`/content/decks/${deckId}/approve`, { method: "POST" }),
+  sendDeckToEducator: (deckId: string) =>
+    fetcher<any>(`/content/decks/${deckId}/send-to-educator`, { method: "POST" }),
+  educatorApproveDeck: (deckId: string) =>
+    fetcher<any>(`/content/decks/${deckId}/educator-approve`, { method: "POST" }),
   rejectDeck: (deckId: string, reason: string) =>
     fetcher<any>(`/content/decks/${deckId}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
   publishDeck: (deckId: string) =>
@@ -131,15 +159,35 @@ export const api = {
   assignDeck: (deckId: string, body: { creatorId: string; targetCardCount?: number; deadline?: string }) =>
     fetcher<any>(`/content/decks/${deckId}/assign`, { method: "POST", body: JSON.stringify(body) }),
   contentDeckCards: (deckId: string) => fetcher<any[]>(`/content/decks/${deckId}/cards`),
+  contentDeckAuthoringContext: (deckId: string) =>
+    fetcher<{
+      scopeLevel: "subtopic" | "topic" | "deck";
+      crossDeckPyqCards: Array<{
+        isPyq: boolean;
+        pyqExam: string | null;
+        pyqOtherExam: string | null;
+        pyqMonth: string | null;
+        pyqYear: number | null;
+      }>;
+      scopeQuestions: Array<{
+        id: string;
+        front: string;
+        deckId: string;
+        deckTitle: string;
+      }>;
+    }>(`/content/decks/${deckId}/authoring-context`),
   reorderContentCards: (deckId: string, cardIds: string[]) =>
     fetcher<{ ok: boolean }>(`/content/decks/${deckId}/cards/reorder`, { method: "PUT", body: JSON.stringify({ cardIds }) }),
-  updateContentCard: (cardId: string, body: { cardType?: CardType; front?: string; back?: string; explanation?: string | null; reference?: string | null; memoryBehaviorTag?: MemoryBehaviorTag | null; personalNote?: string | null; category?: "factual" | "conceptual"; difficulty?: number; clozeText?: string | null; caseStem?: string | null; cardData?: CardTypeData | null }) =>
+  updateContentCard: (cardId: string, body: { cardType?: CardType; front?: string; back?: string; explanation?: string | null; reference?: string | null; memoryBehaviorTag?: MemoryBehaviorTag | string | null; examRelevanceTags?: (ExamRelevanceTag | string)[]; personalNote?: string | null; category?: CardCategory | string; difficulty?: number; difficultyTag?: DifficultyTag | string | null; challengeTag?: ChallengeTag | string | null; forgetabilityProbability?: number; isPyq?: boolean; pyqExam?: PyqExam | string | null; pyqOtherExam?: string | null; pyqMonth?: PyqMonth | null; pyqYear?: number | null; clozeText?: string | null; caseStem?: string | null; cardData?: CardTypeData | null }) =>
     fetcher<any>(`/content/cards/${cardId}`, { method: "PUT", body: JSON.stringify(body) }),
   approveCard: (cardId: string) =>
     fetcher<any>(`/content/cards/${cardId}/approve`, { method: "POST" }),
   rejectCard: (cardId: string, rejectionTag: string, rejectionNote?: string) =>
     fetcher<any>(`/content/cards/${cardId}/reject`, { method: "POST", body: JSON.stringify({ rejectionTag, rejectionNote }) }),
-  reviewQueue: () => fetcher<any[]>("/content/queue"),
+  flagCard: (cardId: string, flagNote: string | null) =>
+    fetcher<{ id: string; flagNote: string | null; flaggedBy: string | null; flaggedAt: string | null }>(`/content/cards/${cardId}/flag`, { method: "POST", body: JSON.stringify({ flagNote }) }),
+  reviewQueue: (params?: { educatorTrackId?: string; ssSubject?: string }) =>
+    fetcher<any[]>(`/content/queue${qs(params as Record<string, string> | undefined)}`),
   creators: () => fetcher<any[]>("/content/creators"),
   contentStats: () => fetcher<any>("/content/stats"),
 
@@ -152,8 +200,15 @@ export const api = {
   checkDuplicates: (question: string) => fetcher<any[]>(`/cards/duplicates?question=${encodeURIComponent(question)}`),
 
   // Taxonomy
-  getTaxonomy: () => fetcher<any[]>("/taxonomy"),
-  createSubject: (name: string) => fetcher<any>("/taxonomy/subjects", { method: "POST", body: JSON.stringify({ name }) }),
+  getTaxonomy: (educatorTrackId?: string) =>
+    fetcher<any[]>(`/taxonomy${educatorTrackId ? `?educatorTrackId=${encodeURIComponent(educatorTrackId)}` : ""}`),
+  cloneTaxonomy: (sourceEducatorTrackId: string, targetEducatorTrackId: string) =>
+    fetcher<{ ok: boolean; subjectsCreated: number; topicsCreated: number; subtopicsCreated: number }>("/taxonomy/clone", {
+      method: "POST",
+      body: JSON.stringify({ sourceEducatorTrackId, targetEducatorTrackId }),
+    }),
+  createSubject: (name: string, educatorTrackId?: string) =>
+    fetcher<any>("/taxonomy/subjects", { method: "POST", body: JSON.stringify({ name, educatorTrackId }) }),
   deleteSubject: (id: string) => fetcher<any>(`/taxonomy/subjects/${id}`, { method: "DELETE" }),
   createTopic: (name: string, subjectId: string) => fetcher<any>("/taxonomy/topics", { method: "POST", body: JSON.stringify({ name, subjectId }) }),
   deleteTopic: (id: string) => fetcher<any>(`/taxonomy/topics/${id}`, { method: "DELETE" }),
@@ -169,10 +224,28 @@ export const api = {
   adminOnboarding: () => fetcher<any[]>("/admin/team/onboarding"),
   createTeamOnboarding: (body: { fullName: string; personalEmail: string; role: string }) =>
     fetcher<any>("/admin/team/onboarding", { method: "POST", body: JSON.stringify(body) }),
+  directInviteTeamMember: (body: { displayName: string; email: string; role: string; educatorTrackId?: string }) =>
+    fetcher<{ user: any; activationUrl: string; loginEmail: string }>("/admin/team/direct-invite", { method: "POST", body: JSON.stringify(body) }),
   setUserRole: (userId: string, role: string) =>
     fetcher<any>(`/admin/users/${userId}/role`, { method: "PUT", body: JSON.stringify({ role }) }),
+  setTeamMemberStatus: (userId: string, isActive: boolean) =>
+    fetcher<any>(`/admin/team/${userId}/status`, { method: "PUT", body: JSON.stringify({ isActive }) }),
+  resetTeamMemberPassword: (userId: string) =>
+    fetcher<{ resetUrl: string; email: string }>(`/admin/team/${userId}/reset-password`, { method: "POST" }),
+  assignMemberEducatorTrack: (userId: string, educatorTrackId: string | null) =>
+    fetcher<{ userId: string; educatorTracks: Array<{ id: string; name: string; brandName?: string | null; stream?: string }> }>(`/admin/team/${userId}/educator-track`, { method: "PUT", body: JSON.stringify({ educatorTrackId }) }),
   setTeamPermissions: (userId: string, permissions: Record<string, boolean>) =>
     fetcher<any>(`/admin/team/${userId}/permissions`, { method: "PUT", body: JSON.stringify(permissions) }),
+  resetTeamPermissionsToDefault: (userId: string) =>
+    fetcher<{ permissions: Record<string, boolean> }>(`/admin/team/${userId}/permissions/reset`, { method: "POST" }),
+  updateTeamMemberProfile: (userId: string, body: { displayName: string; email: string }) =>
+    fetcher<any>(`/admin/team/${userId}/profile`, { method: "PUT", body: JSON.stringify(body) }),
+  updateTeamMemberCompensation: (userId: string, body: { fixedPay: number; perCardRate: number }) =>
+    fetcher<{ id: string; fixedPay: number; perCardRate: number }>(`/admin/team/${userId}/compensation`, { method: "PUT", body: JSON.stringify(body) }),
+  removeTeamMember: (userId: string, reassignToUserId?: string) =>
+    fetcher<{ ok: boolean }>(`/admin/team/${userId}/remove`, { method: "POST", body: JSON.stringify({ reassignToUserId }) }),
+  teamAuditLogs: (targetUserId?: string) =>
+    fetcher<any[]>(`/admin/team/audit${targetUserId ? `?targetUserId=${encodeURIComponent(targetUserId)}` : ""}`),
   verifyOnboarding: (id: string) => fetcher<any>(`/admin/team/onboarding/${id}/verify`, { method: "POST" }),
   updateOnboarding: (id: string, body: Record<string, string>) => fetcher<any>(`/admin/team/onboarding/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteOnboarding: (id: string) => fetcher<any>(`/admin/team/onboarding/${id}`, { method: "DELETE" }),

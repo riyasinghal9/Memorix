@@ -243,31 +243,25 @@ export async function userRoutes(app: FastifyInstance) {
       (p) => p.intervalDays >= 21 && p.consecutiveCorrect >= 3
     ).length;
 
-    // Get weekly activity (last 7 days)
-    const weeklyProgress = await prisma.cardProgress.findMany({
+    // Get weekly activity from ReviewEvent (last 7 days) so re-reviewing a card doesn't erase earlier days
+    const weeklyEvents = await prisma.reviewEvent.findMany({
       where: {
         userId,
-        lastReviewedAt: {
+        createdAt: {
           gte: sevenDaysAgo,
         },
       },
       select: {
-        lastReviewedAt: true,
+        createdAt: true,
       },
     });
 
-    // Calculate cards per day for the week
-    const weeklyActivity = [0, 0, 0, 0, 0, 0, 0]; // Mon to Sun
-    const weeklyCardsSet = new Set<string>();
-    
-    weeklyProgress.forEach((p) => {
-      if (p.lastReviewedAt) {
-        const dayOfWeek = p.lastReviewedAt.getDay();
-        // Convert Sunday (0) to index 6, Monday (1) to index 0, etc.
-        const index = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-        weeklyActivity[index]++;
-        weeklyCardsSet.add(p.lastReviewedAt.toISOString().split("T")[0]);
-      }
+    // Calculate reviews per day for the week (Mon to Sun)
+    const weeklyActivity = [0, 0, 0, 0, 0, 0, 0];
+    weeklyEvents.forEach((ev) => {
+      const dayOfWeek = ev.createdAt.getDay();
+      const index = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+      weeklyActivity[index]++;
     });
 
     // Get monthly progress (cards per week for last 4 weeks)
@@ -326,33 +320,25 @@ export async function userRoutes(app: FastifyInstance) {
       }
     });
 
-    // Calculate streak
+    // Calculate full uncapped streak from all ReviewEvent + CardProgress activity dates
+    const allReviewEvents = await prisma.reviewEvent.findMany({
+      where: { userId },
+      select: { createdAt: true },
+    });
     const activeDays = new Set<string>();
-    weeklyProgress.forEach((p) => {
-      if (p.lastReviewedAt) {
-        activeDays.add(p.lastReviewedAt.toISOString().split("T")[0]);
-      }
+    allReviewEvents.forEach((ev) => {
+      activeDays.add(ev.createdAt.toISOString().split("T")[0]);
     });
 
     let currentStreak = 0;
     const checkDate = new Date(today);
-    for (let i = 0; i < 7; i++) {
-      const dateStr = checkDate.toISOString().split("T")[0];
-      if (activeDays.has(dateStr)) {
-        currentStreak++;
-        checkDate.setDate(checkDate.getDate() - 1);
-      } else if (i === 0) {
-        checkDate.setDate(checkDate.getDate() - 1);
-        const yesterdayStr = checkDate.toISOString().split("T")[0];
-        if (activeDays.has(yesterdayStr)) {
-          currentStreak++;
-          checkDate.setDate(checkDate.getDate() - 1);
-        } else {
-          break;
-        }
-      } else {
-        break;
-      }
+    const todayStr = checkDate.toISOString().split("T")[0];
+    if (!activeDays.has(todayStr)) {
+      checkDate.setDate(checkDate.getDate() - 1);
+    }
+    while (activeDays.has(checkDate.toISOString().split("T")[0])) {
+      currentStreak++;
+      checkDate.setDate(checkDate.getDate() - 1);
     }
 
     // Calculate daily time spent from actual review event response times
@@ -497,9 +483,10 @@ export async function userRoutes(app: FastifyInstance) {
     return {
       currentStreak,
       dailyTimeSpent,
+      todayReviewsCount: todayProgress.length,
       newCardsReviewed,
       oldCardsMastered,
-      weeklyCardsReviewed: weeklyProgress.length,
+      weeklyCardsReviewed: weeklyEvents.length,
       monthlyCardsReviewed: monthlyProgress.length,
       weeklyActivity,
       monthlyProgress: weeklyTotals,

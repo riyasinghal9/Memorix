@@ -8,6 +8,7 @@ import fastifyStatic from "@fastify/static";
 import rateLimit from "@fastify/rate-limit";
 import { ZodError } from "zod";
 import { env } from "./env.js";
+import { prisma } from "./prisma.js";
 
 // Initialize Sentry early so errors during startup are captured
 if (env.SENTRY_DSN) {
@@ -62,6 +63,16 @@ await app.register(fastifyStatic, {
 app.decorate("authenticate", async function (request: any, reply: any) {
   try {
     await request.jwtVerify();
+    const userId = (request.user as any)?.sub as string | undefined;
+    if (userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { isActive: true } as any,
+      });
+      if (user && (user as any).isActive === false) {
+        return reply.status(403).send({ message: "Your account has been suspended. Contact an administrator." });
+      }
+    }
   } catch (err) {
     reply.send(err);
   }

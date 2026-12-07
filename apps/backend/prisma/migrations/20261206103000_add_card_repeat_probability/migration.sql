@@ -1,0 +1,1 @@
+ALTER TABLE "Card" ADD COLUMN "repeatProbability" INTEGER NOT NULL DEFAULT 0;

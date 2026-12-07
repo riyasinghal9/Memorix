@@ -1,10 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { checkSopGuidelines } from "@flashcards/shared";
+import { checkSopGuidelines, COGNITIVE_TAGS, type CardCategory } from "@flashcards/shared";
 import { prisma } from "../prisma.js";
 import { generatePublicId } from "../utils/publicId.js";
 import { clozeFront, parseClozeInput } from "../cloze.js";
 import { getSopSettings } from "../sopSettings.js";
+
+const cardCategoryValues = COGNITIVE_TAGS.map((tag) => tag.value) as [CardCategory, ...CardCategory[]];
+const cardCategorySchema = z.enum(cardCategoryValues);
 
 /** Generates a unique card publicId, retrying up to 5 times on collision. */
 async function uniqueCardPublicId(): Promise<string> {
@@ -31,7 +34,7 @@ const createCardSchema = z.object({
   imageUrl: z.string().url().optional().nullable(),
   audioUrl: z.string().url().optional().nullable(),
   cardType: z.enum(["basic", "cloze"]).optional().default("basic"),
-  category: z.enum(["factual", "conceptual"]).optional().default("factual"),
+  category: cardCategorySchema.optional().default("factual"),
   clozeText: z.string().max(5000).optional().nullable(),
   personalNote: z.string().optional().nullable(),
   subjectId: z.string().optional().nullable(),
@@ -147,7 +150,7 @@ export async function cardRoutes(app: FastifyInstance) {
     back: z.string().min(1).max(5000).optional(),
     explanation: z.string().max(5000).optional().nullable(),
     difficulty: z.number().int().min(0).max(4).optional(),
-    category: z.enum(["factual", "conceptual"]).optional(),
+    category: cardCategorySchema.optional(),
     clozeText: z.string().optional().nullable(),
     personalNote: z.string().optional().nullable(),
     subjectId: z.string().optional().nullable(),

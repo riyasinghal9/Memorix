@@ -13,6 +13,7 @@ model User {
   displayName             String?
   tier                    String                   @default("FREE")
   role                    String                   @default("STUDENT")
+  isActive                Boolean                  @default(true)
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
   preferredLearningTime   String?
@@ -23,6 +24,9 @@ model User {
   emailUnsubscribed       Boolean                  @default(false)
   unsubscribeToken        String?                  @unique
   phoneNumber             String?                  @unique
+  lastLoginAt             DateTime?
+  fixedPay                Float                    @default(0)
+  perCardRate             Float                    @default(0)
   achievements            Achievement[]
   bookmarks               Bookmark[]
   progresses              CardProgress[]
@@ -33,6 +37,26 @@ model User {
   passwordResetTokens     PasswordResetToken[]
   refreshTokens           RefreshToken[]
   reviewEvents            ReviewEvent[]
+  educatorTracks          EducatorTrack[]
+}
+
+model EducatorTrack {
+  id         String    @id @default(cuid())
+  name       String
+  brandName  String?
+  stream     String    @default("PG")
+  ssSubjects Json?
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  isDefault  Boolean   @default(false)
+  isActive   Boolean   @default(true)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  decks      Deck[]
+  subjects   Subject[]
+
+  @@index([stream])
+  @@index([userId])
 }
 
 model Deck {
@@ -58,6 +82,15 @@ model Deck {
   subjectId                String?
   topicId                  String?
   subtopicId               String?
+  educatorTrackId          String?
+  educatorTrack            EducatorTrack?   @relation(fields: [educatorTrackId], references: [id], onDelete: SetNull)
+  ssSubject                String?
+  sequenceOrder            Int              @default(0)
+  sentToEducatorAt         DateTime?
+  educatorApprovedAt       DateTime?
+  educatorApprovedBy       String?
+  publishedAt              DateTime?
+  publishedBy              String?
   cards                    Card[]
   comments                 Comment[]
   owner                    User?            @relation("UserDecks", fields: [ownerUserId], references: [id])
@@ -87,15 +120,28 @@ model Card {
   personalNote      String?
   reference         String?
   memoryBehaviorTag String?
-  explanation       String?
-  difficulty        Int            @default(0)
-  subjectId         String?
+  examRelevanceTags Json?
+  explanation              String?
+  difficulty               Int            @default(0)
+  difficultyTag            String?
+  challengeTag             String?
+  forgetabilityProbability Int?
+  repeatProbability        Int            @default(0)
+  isPyq                    Boolean        @default(false)
+  pyqExam                  String?
+  pyqOtherExam             String?
+  pyqMonth                 String?
+  pyqYear                  Int?
+  subjectId                String?
   topicId           String?
   subtopicId        String?
   cardStatus        String         @default("DRAFT")
   sortOrder         Int            @default(0)
   rejectionTag      String?
   rejectionNote     String?
+  flagNote          String?
+  flaggedBy         String?
+  flaggedAt         DateTime?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   bookmarks         Bookmark[]
@@ -284,10 +330,15 @@ model ContentPermission {
 }
 
 model Subject {
-  id           String  @id @default(cuid())
-  name         String  @unique
-  displayOrder Int     @default(0)
-  topics       Topic[]
+  id              String         @id @default(cuid())
+  name            String
+  displayOrder    Int            @default(0)
+  educatorTrackId String?
+  educatorTrack   EducatorTrack? @relation(fields: [educatorTrackId], references: [id], onDelete: Cascade)
+  topics          Topic[]
+
+  @@unique([educatorTrackId, name])
+  @@index([educatorTrackId])
 }
 
 model Topic {
@@ -381,5 +432,18 @@ model SopConfiguration {
   checkRepeatedWords        Boolean  @default(true)
   checkCommonTypos          Boolean  @default(true)
   requireEndingPunctuation  Boolean  @default(true)
+  builderConfig             Json?
   updatedAt                 DateTime @default(now()) @updatedAt
+}
+
+model TeamAuditLog {
+  id           String   @id @default(cuid())
+  targetUserId String
+  actorUserId  String
+  action       String
+  details      Json?
+  createdAt    DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([createdAt])
 }

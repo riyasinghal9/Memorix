@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "expo start --clear",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "eas-build-pre-install": "npm config set legacy-peer-deps true"
+    "eas-build-pre-install": "npm config set legacy-peer-deps true",
+    "android": "expo run:android",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@flashcards/shared": "*",

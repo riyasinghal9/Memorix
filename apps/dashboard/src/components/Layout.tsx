@@ -1,5 +1,6 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { clearToken } from "../api";
+import { useEducatorWorkspace } from "../context/EducatorWorkspaceContext";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -17,9 +18,9 @@ import {
   ShieldCheck,
   LogOut,
   FolderTree,
-  BarChart3,
   SquarePlus,
   ClipboardCheck,
+  GraduationCap,
 } from "lucide-react";
 
 type NavItem = { path: string; label: string; Icon: LucideIcon; roles: string[] };
@@ -38,19 +39,21 @@ const navItems: NavItem[] = [
 ];
 
 const contentNavItems: NavItem[] = [
-  { path: "/content/create",   label: "Create Content", Icon: SquarePlus,    roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/decks",    label: "Deck Pipeline",  Icon: Layers,        roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/stats",    label: "Pipeline Stats",  Icon: BarChart3,     roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/creators", label: "Creators",       Icon: PenLine,        roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/taxonomy", label: "Taxonomy",       Icon: FolderTree,     roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/content/sop",      label: "Manage SOP",     Icon: ClipboardCheck, roles: ["CONTENT_LEAD", "ADMIN"] },
-  { path: "/admin/users",      label: "Team & Permissions", Icon: ShieldCheck, roles: ["ADMIN"] },
+  { path: "/content/educators", label: "Educators",      Icon: GraduationCap,  roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/create",    label: "Create Content", Icon: SquarePlus,     roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/decks",     label: "Deck Pipeline",  Icon: Layers,         roles: ["CREATOR", "CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/queue",     label: "Review Queue",   Icon: ClipboardCheck, roles: ["EDUCATOR", "CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/creators",  label: "Creators",       Icon: PenLine,        roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/taxonomy",  label: "Taxonomy",       Icon: FolderTree,     roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/content/sop",       label: "Manage SOP",     Icon: ClipboardCheck, roles: ["CONTENT_LEAD", "ADMIN"] },
+  { path: "/admin/users",       label: "Team & Permissions", Icon: ShieldCheck, roles: ["ADMIN"] },
 ];
 
 const ROLE_LABELS: Record<string, { label: string; color: string }> = {
   ADMIN:        { label: "Admin",        color: "#E8646A" },
   CONTENT_LEAD: { label: "Content Lead", color: "#6C63FF" },
   CREATOR:      { label: "Creator",      color: "#00B894" },
+  EDUCATOR:     { label: "Educator",     color: "#0D9488" },
 };
 
 function canSee(item: NavItem, role: string) {
@@ -67,6 +70,15 @@ export function Layout({
   userRole: string;
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const {
+    educators,
+    activeStream,
+    activeTrack,
+    activeSsSubject,
+  } = useEducatorWorkspace();
+
+  const showWorkspaceSwitcher = location.pathname.startsWith("/content") || location.pathname.startsWith("/admin");
 
   const handleLogout = () => {
     clearToken();
@@ -131,6 +143,12 @@ export function Layout({
                 <NavLink
                   key={path}
                   to={path}
+                  onClick={(event) => {
+                    if (location.pathname === path) {
+                      event.preventDefault();
+                      navigate(path, { replace: true, state: { resetAt: Date.now() } });
+                    }
+                  }}
                   className={`sidebar-link ${location.pathname.startsWith(path) ? "active" : ""}`}
                 >
                   <Icon size={16} strokeWidth={1.75} style={{ flexShrink: 0 }} />
@@ -153,7 +171,35 @@ export function Layout({
         </div>
       </aside>
 
-      <main className="main-content">{children}</main>
+      <main className="main-content">
+        {showWorkspaceSwitcher && (
+          <div
+            data-testid="educator-workspace-bar"
+            style={{
+              float: "right",
+              marginLeft: 16,
+              marginTop: 6,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "6px 12px",
+              borderRadius: 999,
+              border: "1px solid var(--border)",
+              background: "var(--bg-card, var(--surface))",
+              fontSize: 12.5,
+              boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
+            }}
+          >
+            <GraduationCap size={14} color="var(--accent)" aria-hidden="true" />
+            <strong style={{ color: "var(--text)" }}>
+              {activeStream}
+              {activeStream === "SS" && activeSsSubject ? ` · ${activeSsSubject}` : ""}
+              {activeTrack ? ` · ${activeTrack.name}${activeTrack.brandName ? ` (${activeTrack.brandName})` : ""}` : " · General PG"}
+            </strong>
+          </div>
+        )}
+        {children}
+      </main>
     </div>
   );
 }

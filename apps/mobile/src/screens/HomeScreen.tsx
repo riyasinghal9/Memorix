@@ -1,21 +1,40 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   ScrollView,
   StyleSheet,
   Text,
   View,
   TouchableOpacity,
-  ActivityIndicator,
   RefreshControl,
+  Modal,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import NetInfo from "@react-native-community/netinfo";
 import type { CompositeScreenProps } from "@react-navigation/native";
 import type { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList, TabParamList } from "../App";
 import { MenuModal } from "../components/MenuModal";
 import { LineChart } from "react-native-chart-kit";
-import { Menu, Calendar, Clock, BookOpen, CheckCircle, Search as SearchIcon, ArrowRight } from "lucide-react-native";
+import {
+  Menu,
+  Flame,
+  BookOpen,
+  Search as SearchIcon,
+  ArrowRight,
+  ChevronDown,
+  ChevronUp,
+  Brain,
+  AlertTriangle,
+  Bookmark,
+  Play,
+  Target,
+  WifiOff,
+  Check,
+  X,
+} from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { api } from "../api";
 import { useResponsive } from "../hooks/useResponsive";
@@ -43,6 +62,7 @@ type ExpectedVolatilityPoint = { day: number; expectedRecall: number };
 type UserStats = {
   currentStreak: number;
   dailyTimeSpent: number;
+  todayReviewsCount?: number;
   newCardsReviewed: number;
   oldCardsMastered: number;
   weeklyCardsReviewed: number;
@@ -55,7 +75,32 @@ type UserStats = {
   remainingMemory: number;
 };
 
-const courses = COURSES;
+type RecentDeck = {
+  id: string;
+  title: string;
+  cardCount?: number;
+  _count?: { cards?: number };
+};
+
+const STORAGE_DAILY_GOAL = "@memorix_daily_goal";
+const STORAGE_EXAM_DATE = "@memorix_exam_date";
+const STORAGE_COURSE = "@memorix_selected_course";
+
+function getGreetingPrefix() {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+function getDaysRemaining(dateStr: string): number | null {
+  if (!dateStr) return null;
+  const target = new Date(dateStr);
+  if (Number.isNaN(target.getTime())) return null;
+  const now = new Date();
+  const diff = Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+  return diff >= 0 ? diff : 0;
+}
 
 /* ── Memory Health Bar ── */
 function MemoryHealthCircle({ score, t, colors }: { score: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
@@ -68,7 +113,7 @@ function MemoryHealthCircle({ score, t, colors }: { score: number; t: ReturnType
         <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color }}>{score}%</Text>
       </View>
       <View style={{ height: 8, backgroundColor: colors.bgInput, borderRadius: 4 }}>
-        <View style={{ height: 8, width: `${score}%`, backgroundColor: color, borderRadius: 4 }} />
+        <View style={{ height: 8, width: `${Math.min(100, Math.max(0, score))}%`, backgroundColor: color, borderRadius: 4 }} />
       </View>
     </View>
   );
@@ -83,13 +128,12 @@ function VolatileTopicsCircle({ high, moderate, low, t, colors }: { high: number
       <Text style={[styles.volatileSectionTitle, { fontSize: t.sectionTitle, color: colors.text }]}>Volatile Topics</Text>
       <Text style={[styles.volatileSubtitle, { fontSize: t.small, color: colors.textMuted }]}>Based on Recall Probability, Forgetting Frequency & Exam Repeat Probability</Text>
       {total === 0 ? (
-        <View style={{ alignItems: "center", paddingVertical: 24 }}>
-          <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.textMuted }}>0</Text>
-          <Text style={{ fontSize: t.small, color: colors.textMuted, marginTop: 4 }}>No volatile cards yet. Start studying!</Text>
+        <View style={{ alignItems: "center", paddingVertical: 16 }}>
+          <Text style={{ fontSize: t.small, color: colors.textMuted }}>No volatile cards yet. Start studying!</Text>
         </View>
       ) : (
         <>
-          <View style={{ flexDirection: "row", justifyContent: "space-around", paddingVertical: 16 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-around", paddingVertical: 12 }}>
             <View style={{ alignItems: "center" }}>
               <Text style={{ fontSize: t.pageTitle, fontWeight: "800", color: colors.accent }}>{high}</Text>
               <Text style={{ fontSize: t.tiny, color: colors.textMuted, marginTop: 2 }}>High Priority</Text>
@@ -116,7 +160,16 @@ function VolatileTopicsCircle({ high, moderate, low, t, colors }: { high: number
 
 /* ── Expected Volatility Graph ── */
 function ExpectedVolatilityGraph({ data, chartW, t, colors }: { data: ExpectedVolatilityPoint[]; chartW: number; t: ReturnType<typeof useResponsive>["typography"]; colors: ReturnType<typeof useTheme>["colors"] }) {
-  if (!data || data.length === 0) return null;
+  if (!data || data.length === 0) {
+    return (
+      <View style={[styles.volatilityGraphContainer, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+        <Text style={[styles.volatilityGraphTitle, { fontSize: t.heading, color: colors.text }]}>Expected Volatility</Text>
+        <Text style={{ fontSize: t.small, color: colors.textMuted, marginTop: 4 }}>
+          Complete a review session to project your 7-day retention curve.
+        </Text>
+      </View>
+    );
+  }
   const chartData = { labels: data.map((d) => `D${d.day}`), datasets: [{ data: data.map((d) => d.expectedRecall), color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2 }] };
   const cfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2, decimalPlaces: 0, propsForDots: { r: "4", strokeWidth: "2", stroke: colors.accent }, labelColor: () => colors.textMuted };
 
@@ -125,7 +178,7 @@ function ExpectedVolatilityGraph({ data, chartW, t, colors }: { data: ExpectedVo
       <Text style={[styles.volatilityGraphTitle, { fontSize: t.heading, color: colors.text }]}>Expected Volatility</Text>
       <Text style={[styles.volatilityGraphSubtitle, { fontSize: t.small, color: colors.textMuted }]}>Projected memory retention over next 7 days</Text>
       <View style={styles.volatilityChartCard}>
-        <LineChart data={chartData} width={chartW} height={200} chartConfig={cfg} bezier fromZero style={styles.volatilityChart} withVerticalLines={false} withHorizontalLabels yAxisSuffix="%" />
+        <LineChart data={chartData} width={chartW} height={180} chartConfig={cfg} bezier fromZero style={styles.volatilityChart} withVerticalLines={false} withHorizontalLabels yAxisSuffix="%" />
       </View>
     </View>
   );
@@ -141,7 +194,7 @@ function RemainingMemoryBar({ percentage, t, colors }: { percentage: number; t: 
         <Text style={{ fontSize: t.sectionTitle, fontWeight: "800", color }}>{percentage}%</Text>
       </View>
       <View style={[styles.remainingMemoryBarBackground, { backgroundColor: colors.bgInput }]}>
-        <View style={[styles.remainingMemoryBarFill, { width: `${percentage}%`, backgroundColor: color }]} />
+        <View style={[styles.remainingMemoryBarFill, { width: `${Math.min(100, Math.max(0, percentage))}%`, backgroundColor: color }]} />
       </View>
       <Text style={[styles.remainingMemoryHint, { fontSize: t.small, color: colors.textMuted }]}>
         {percentage >= 70 ? "Great retention! Keep reviewing regularly." : percentage >= 40 ? "Review your volatile cards to improve." : "Memory fading fast. Review soon!"}
@@ -150,16 +203,46 @@ function RemainingMemoryBar({ percentage, t, colors }: { percentage: number; t: 
   );
 }
 
+/* ── Skeleton Loader ── */
+function HomeSkeleton({ colors }: { colors: ReturnType<typeof useTheme>["colors"] }) {
+  const bg = colors.bgInput;
+  return (
+    <View style={{ gap: 14, paddingTop: 4 }}>
+      <View style={{ height: 170, borderRadius: 22, backgroundColor: bg, opacity: 0.7 }} />
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <View style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: bg, opacity: 0.65 }} />
+        <View style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: bg, opacity: 0.65 }} />
+        <View style={{ flex: 1, height: 42, borderRadius: 12, backgroundColor: bg, opacity: 0.65 }} />
+      </View>
+      <View style={{ height: 62, borderRadius: 16, backgroundColor: bg, opacity: 0.6 }} />
+      <View style={{ height: 86, borderRadius: 16, backgroundColor: bg, opacity: 0.55 }} />
+    </View>
+  );
+}
+
 /* ═══════════ HOME SCREEN ═══════════ */
 export function HomeScreen({ navigation }: Props) {
-  const { typography: t, scale, chartWidth, contentMaxWidth, horizontalPadding, isTablet, isLargeTablet } = useResponsive();
-  const { colors, isDark } = useTheme();
+  const { typography: t, chartWidth, contentMaxWidth, horizontalPadding } = useResponsive();
+  const { colors } = useTheme();
 
-  const [selectedCourse, setSelectedCourse] = useState(courses[0]);
+  const [selectedCourse, setSelectedCourse] = useState(COURSES[0]);
+  const [dailyGoal, setDailyGoal] = useState(30);
+  const [examDate, setExamDate] = useState("");
+  const [goalInput, setGoalInput] = useState("30");
+  const [examDateInput, setExamDateInput] = useState("");
+  const [showGoalModal, setShowGoalModal] = useState(false);
+
   const [showMenu, setShowMenu] = useState(false);
+  const [showInsights, setShowInsights] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+
+  const [userName, setUserName] = useState<string>("");
+  const [dueCount, setDueCount] = useState(0);
+  const [bookmarkCount, setBookmarkCount] = useState(0);
+  const [recentDeck, setRecentDeck] = useState<RecentDeck | null>(null);
   const [stats, setStats] = useState<UserStats>({
     currentStreak: 0, dailyTimeSpent: 0, newCardsReviewed: 0, oldCardsMastered: 0,
     weeklyCardsReviewed: 0, monthlyCardsReviewed: 0, weeklyActivity: [0, 0, 0, 0, 0, 0, 0],
@@ -167,105 +250,175 @@ export function HomeScreen({ navigation }: Props) {
     top40VolatileCards: [], expectedVolatility: [], remainingMemory: 100,
   });
 
-  async function loadStats() {
+  useEffect(() => {
+    Promise.all([
+      AsyncStorage.getItem(STORAGE_DAILY_GOAL),
+      AsyncStorage.getItem(STORAGE_EXAM_DATE),
+      AsyncStorage.getItem(STORAGE_COURSE),
+    ]).then(([g, ed, c]) => {
+      if (g && Number(g) > 0) { setDailyGoal(Number(g)); setGoalInput(g); }
+      if (ed) { setExamDate(ed); setExamDateInput(ed); }
+      if (c && COURSES.includes(c)) setSelectedCourse(c);
+    }).catch(() => {});
+
+    const unsubNet = NetInfo.addEventListener((state) => {
+      setIsOffline(state.isConnected === false);
+    });
+    return () => unsubNet();
+  }, []);
+
+  const loadStats = useCallback(async () => {
     try {
       setLoading(true);
       setLoadError(false);
-      const d = await api.getUserStats();
+      const [d, queueRes, profileRes, bookmarksRes, decksRes] = await Promise.all([
+        api.getUserStats(),
+        api.reviewQueue(undefined, 100).catch(() => []),
+        api.getUserProfile().catch(() => null),
+        api.getBookmarks().catch(() => []),
+        api.myDecks().catch(() => []),
+      ]);
       setStats({
-        currentStreak: d.currentStreak || 0, dailyTimeSpent: d.dailyTimeSpent || 0,
-        newCardsReviewed: d.newCardsReviewed || 0, oldCardsMastered: d.oldCardsMastered || 0,
-        weeklyCardsReviewed: d.weeklyCardsReviewed || 0, monthlyCardsReviewed: d.monthlyCardsReviewed || 0,
-        weeklyActivity: d.weeklyActivity || [0, 0, 0, 0, 0, 0, 0], memoryHealthScore: d.memoryHealthScore ?? 0,
+        currentStreak: d.currentStreak || 0,
+        dailyTimeSpent: d.dailyTimeSpent || 0,
+        todayReviewsCount: d.todayReviewsCount ?? ((d.newCardsReviewed || 0) + (d.oldCardsMastered || 0)),
+        newCardsReviewed: d.newCardsReviewed || 0,
+        oldCardsMastered: d.oldCardsMastered || 0,
+        weeklyCardsReviewed: d.weeklyCardsReviewed || 0,
+        monthlyCardsReviewed: d.monthlyCardsReviewed || 0,
+        weeklyActivity: d.weeklyActivity || [0, 0, 0, 0, 0, 0, 0],
+        memoryHealthScore: d.memoryHealthScore ?? 0,
         volatileCards: d.volatileCards ?? { high: 0, moderate: 0, low: 0 },
-        top40VolatileCards: d.top40VolatileCards ?? [], expectedVolatility: d.expectedVolatility ?? [],
+        top40VolatileCards: d.top40VolatileCards ?? [],
+        expectedVolatility: d.expectedVolatility ?? [],
         remainingMemory: d.remainingMemory ?? 100,
       });
+      const qList = Array.isArray(queueRes) ? queueRes : queueRes?.cards ?? [];
+      setDueCount(qList.length);
+      if (profileRes?.displayName) setUserName(String(profileRes.displayName).split(" ")[0]);
+      setBookmarkCount(Array.isArray(bookmarksRes) ? bookmarksRes.length : 0);
+      const deckList = Array.isArray(decksRes) ? decksRes : [];
+      setRecentDeck(deckList.length > 0 ? deckList[0] : null);
     } catch {
       setLoadError(true);
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStats();
+    const u = navigation.addListener("focus", loadStats);
+    return u;
+  }, [navigation, loadStats]);
+
+  async function savePreferences() {
+    const parsedGoal = Math.max(1, Math.min(500, parseInt(goalInput, 10) || 30));
+    setDailyGoal(parsedGoal);
+    setGoalInput(String(parsedGoal));
+    setExamDate(examDateInput.trim());
+    await AsyncStorage.multiSet([
+      [STORAGE_DAILY_GOAL, String(parsedGoal)],
+      [STORAGE_EXAM_DATE, examDateInput.trim()],
+      [STORAGE_COURSE, selectedCourse],
+    ]).catch(() => {});
+    setShowGoalModal(false);
   }
-
-  useEffect(() => { const u = navigation.addListener("focus", loadStats); return u; }, [navigation]);
-
-  const weeklyStudyData = {
-    labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-    datasets: [{ data: stats.weeklyActivity.length === 7 ? stats.weeklyActivity : [0, 0, 0, 0, 0, 0, 0], color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2 }],
-  };
-  const chartCfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2, barPercentage: 0.5, useShadowColorFromDataset: false, decimalPlaces: 0, labelColor: () => colors.textMuted };
 
   const hPad = horizontalPadding();
   const maxW = contentMaxWidth();
   const cw = chartWidth(56);
   const vCw = chartWidth(72);
-  const statCols = isLargeTablet ? 4 : 2;
-  const healthSize = isTablet ? 150 : 120;
-  const volatileSize = isTablet ? 200 : 160;
 
-  function StatCard({ value, label, icon, valueColor, gradientColors }: { value: number; label: string; icon: any; valueColor: string; gradientColors?: [string, string] }) {
-    return (
-      <View style={[styles.statCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-        <LinearGradient
-          colors={gradientColors || [valueColor + "20", valueColor + "08"]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.statIconBg}
-        >
-          <View>{icon}</View>
-        </LinearGradient>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.statValue, { fontSize: t.statValue, color: valueColor }]}>{value}</Text>
-          <Text style={[styles.statLabel, { fontSize: t.small, color: colors.textMuted }]}>{label}</Text>
-        </View>
-      </View>
-    );
-  }
+  const totalVolatile = stats.volatileCards.high + stats.volatileCards.moderate + stats.volatileCards.low;
+  const healthColor = stats.memoryHealthScore >= 80 ? colors.gradeGood : stats.memoryHealthScore >= 60 ? colors.gradeHard : colors.accent;
+  const todayReviewed = stats.todayReviewsCount ?? (stats.newCardsReviewed + stats.oldCardsMastered);
+  const goalPct = Math.min(100, Math.round((todayReviewed / Math.max(1, dailyGoal)) * 100));
+  const estMinutes = dueCount > 0 ? Math.max(1, Math.round((dueCount * 30) / 60)) : 0;
+  const daysToExam = getDaysRemaining(examDate);
+
+  const toPct = (v: number) => Math.round(v <= 1 ? v * 100 : v);
+
+  // Weakest subjects / decks grouped from top40VolatileCards
+  const weakSubjects = (() => {
+    const byDeck = new Map<string, { deckTitle: string; totalRecall: number; count: number }>();
+    for (const c of stats.top40VolatileCards) {
+      const key = c.deckTitle || "General";
+      const cur = byDeck.get(key) ?? { deckTitle: key, totalRecall: 0, count: 0 };
+      cur.totalRecall += toPct(c.recallProbability ?? 0);
+      cur.count += 1;
+      byDeck.set(key, cur);
+    }
+    return Array.from(byDeck.values())
+      .map((s) => ({ deckTitle: s.deckTitle, avgRecall: Math.round(s.totalRecall / s.count), count: s.count }))
+      .sort((a, b) => a.avgRecall - b.avgRecall)
+      .slice(0, 3);
+  })();
+
+  const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
+  const weeklyArr = stats.weeklyActivity.length === 7 ? stats.weeklyActivity : [0, 0, 0, 0, 0, 0, 0];
+  const weeklyStudyData = {
+    labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    datasets: [{ data: weeklyArr, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2 }],
+  };
+  const chartCfg = { backgroundGradientFrom: colors.bgCard, backgroundGradientTo: colors.bgCard, color: (o = 1) => `rgba(129,199,132,${o})`, strokeWidth: 2, barPercentage: 0.5, useShadowColorFromDataset: false, decimalPlaces: 0, labelColor: () => colors.textMuted };
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.bg }]}>
-      {/* Gradient Hero Header */}
-      <LinearGradient
-        colors={isDark ? [colors.accent + "18", colors.bg] : [colors.accent + "12", colors.bg]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 0, y: 1 }}
-        style={{ paddingHorizontal: hPad, paddingTop: 8, paddingBottom: 20 }}
+      {/* Compact Header with Course Pill */}
+      <View style={[styles.header, { paddingHorizontal: hPad }]}>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity
+            style={[styles.menuButton, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+            onPress={() => setShowMenu(true)}
+            accessibilityLabel="Open menu"
+            accessibilityRole="button"
+          >
+            <Menu size={20} color={colors.text} />
+          </TouchableOpacity>
+          <Text style={{ fontSize: t.logoText, fontWeight: "800", color: colors.text, letterSpacing: -0.3 }}>
+            Memor<Text style={{ color: colors.accent }}>ix</Text>
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TouchableOpacity
+            style={[styles.coursePill, { backgroundColor: colors.bgCard, borderColor: colors.border, ...colors.cardShadow }]}
+            onPress={() => setShowGoalModal(true)}
+            accessibilityLabel="Change exam track and daily goal"
+            accessibilityRole="button"
+          >
+            <Target size={13} color={colors.accent} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.text }}>
+              {selectedCourse}{daysToExam !== null ? ` · ${daysToExam}d` : ""}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.headerIconBtn, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+            onPress={() => navigation.navigate("Search")}
+            accessibilityLabel="Search cards"
+            accessibilityRole="button"
+          >
+            <SearchIcon size={17} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={{ paddingHorizontal: hPad, paddingTop: 4, paddingBottom: 110, alignSelf: "center", width: "100%", maxWidth: maxW }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await loadStats(); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}
       >
-        {/* Top bar */}
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            <TouchableOpacity style={[styles.menuButton, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => setShowMenu(true)} accessibilityLabel="Open menu" accessibilityRole="button">
-              <Menu size={20} color={colors.text} />
-            </TouchableOpacity>
-            <View>
-              <Text style={{ fontSize: t.logoText, fontWeight: "800", color: colors.text, letterSpacing: -0.3 }}>
-                Memor<Text style={{ color: colors.accent }}>ix</Text>
-              </Text>
-            </View>
+        {isOffline && (
+          <View style={[styles.offlinePill, { backgroundColor: colors.warning + "18", borderColor: colors.warning + "40" }]}>
+            <WifiOff size={14} color={colors.warning} />
+            <Text style={{ fontSize: 12, fontWeight: "600", color: colors.warning, marginLeft: 6 }}>
+              Offline mode — reviews will sync when reconnected
+            </Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <TouchableOpacity style={[styles.headerIconBtn, { backgroundColor: isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.8)", ...colors.cardShadow }]} onPress={() => navigation.navigate("Search")} accessibilityLabel="Search cards" accessibilityRole="button">
-              <SearchIcon size={16} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
-        </View>
+        )}
 
-        {/* Hero greeting */}
-        <View style={{ marginTop: 16 }}>
-          <Text style={{ fontSize: t.tiny, fontWeight: "700", color: colors.accent, letterSpacing: 2, textTransform: "uppercase", marginBottom: 8 }}>
-            YOUR DASHBOARD
-          </Text>
-          <Text style={{ fontSize: t.pageTitle, fontWeight: "900", color: colors.text, letterSpacing: -0.5 }}>
-            Keep learning,{"\n"}keep growing
-          </Text>
-        </View>
-      </LinearGradient>
-
-      <ScrollView style={styles.content} contentContainerStyle={{ paddingHorizontal: hPad, paddingTop: 20, paddingBottom: 120, alignSelf: "center", width: "100%", maxWidth: maxW }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await loadStats(); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}>
         {loading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={colors.accent} />
-            <Text style={{ fontSize: t.body, color: colors.textMuted, marginTop: 16 }}>Loading your stats...</Text>
-          </View>
+          <HomeSkeleton colors={colors} />
         ) : (
           <>
             {loadError && (
@@ -280,87 +433,299 @@ export function HomeScreen({ navigation }: Props) {
               </TouchableOpacity>
             )}
 
-            {/* Stats Grid */}
-            {statCols === 4 ? (
-              <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(24) }]}>
-                <StatCard value={stats.currentStreak} label="Days Active" icon={<Calendar size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
-                <StatCard value={stats.dailyTimeSpent} label="Minutes Today" icon={<Clock size={20} color={colors.purple} />} valueColor={colors.purple} gradientColors={[colors.purple + "30", colors.purple + "08"]} />
-                <StatCard value={stats.newCardsReviewed} label="New Cards" icon={<BookOpen size={20} color={colors.gradeEasy} />} valueColor={colors.gradeEasy} gradientColors={[colors.gradeEasy + "30", colors.gradeEasy + "08"]} />
-                <StatCard value={stats.oldCardsMastered} label="Mastered" icon={<CheckCircle size={20} color={colors.gradeGood} />} valueColor={colors.gradeGood} gradientColors={[colors.gradeGood + "30", colors.gradeGood + "08"]} />
+            {/* Personalized Hero Card with Due Count, Daily Goal Bar & Est. Time */}
+            <LinearGradient
+              colors={[colors.accent, colors.accentGradientEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={[styles.heroCard, { ...colors.cardShadowLg }]}
+            >
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <View style={styles.streakPill}>
+                  <Flame size={13} color="#fff" />
+                  <Text style={{ color: "#fff", fontWeight: "700", fontSize: 12, marginLeft: 4 }}>
+                    {stats.currentStreak} day streak
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setShowGoalModal(true)} activeOpacity={0.8}>
+                  <Text style={{ color: "rgba(255,255,255,0.92)", fontSize: 12, fontWeight: "700" }}>
+                    {todayReviewed} / {dailyGoal} today · {stats.dailyTimeSpent}m
+                  </Text>
+                </TouchableOpacity>
               </View>
-            ) : (
-              <>
-                <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(12) }]}>
-                  <StatCard value={stats.currentStreak} label="Days Active" icon={<Calendar size={20} color={colors.warning} />} valueColor={colors.warning} gradientColors={[colors.warning + "30", colors.warning + "08"]} />
-                  <StatCard value={stats.dailyTimeSpent} label="Minutes Today" icon={<Clock size={20} color={colors.purple} />} valueColor={colors.purple} gradientColors={[colors.purple + "30", colors.purple + "08"]} />
+
+              <Text style={{ fontSize: 21, fontWeight: "800", color: "#fff", letterSpacing: -0.4 }}>
+                {getGreetingPrefix()}{userName ? `, ${userName}` : ""}
+              </Text>
+              <Text style={{ fontSize: 13, color: "rgba(255,255,255,0.9)", marginTop: 3 }}>
+                {dueCount > 0 ? `${dueCount} cards due today` : "All caught up on due reviews"}
+                {daysToExam !== null ? ` · ${daysToExam}d to ${selectedCourse}` : ""}
+              </Text>
+
+              {/* Daily Goal Progress Bar */}
+              <View style={{ height: 6, backgroundColor: "rgba(255,255,255,0.25)", borderRadius: 3, marginTop: 10, marginBottom: 14, overflow: "hidden" }}>
+                <View style={{ height: 6, width: `${goalPct}%`, backgroundColor: "#fff", borderRadius: 3 }} />
+              </View>
+
+              <TouchableOpacity
+                style={styles.heroButton}
+                activeOpacity={0.88}
+                onPress={() => navigation.navigate("Study", { title: dueCount > 0 ? "Due Today" : "Quick Study" })}
+                accessibilityLabel="Start studying"
+                accessibilityRole="button"
+              >
+                <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accent }}>
+                  Start Studying{estMinutes > 0 ? ` · ~${estMinutes} min` : ""}
+                </Text>
+                <ArrowRight size={17} color={colors.accent} style={{ marginLeft: 6 }} />
+              </TouchableOpacity>
+            </LinearGradient>
+
+            {/* 1-Tap Smart Study Mode Chips */}
+            <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
+              <TouchableOpacity
+                style={[styles.modeChip, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+                onPress={() => navigation.navigate("Study", { title: "Due Today" })}
+              >
+                <BookOpen size={14} color={colors.accent} />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.text }}>Due ({dueCount})</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeChip, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+                onPress={() => navigation.navigate("Study", { title: "Volatile Cards" })}
+              >
+                <AlertTriangle size={14} color={totalVolatile > 0 ? colors.warning : colors.gradeGood} />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.text }}>Weak ({totalVolatile})</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeChip, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+                onPress={() => (navigation as any).navigate("Saved")}
+              >
+                <Bookmark size={14} color={colors.purple} />
+                <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.text }}>Saved ({bookmarkCount})</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Continue Recent Deck Shortcut */}
+            {recentDeck && (
+              <TouchableOpacity
+                style={[styles.continueCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate("DeckDetail", { deckId: recentDeck.id, title: recentDeck.title })}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                  <View style={[styles.playIconWrap, { backgroundColor: colors.accent + "18" }]}>
+                    <Play size={14} color={colors.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.textMuted, textTransform: "uppercase" }}>
+                      Continue Studying
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "700", color: colors.text, marginTop: 1 }}>
+                      {recentDeck.title}
+                    </Text>
+                  </View>
                 </View>
-                <View style={[styles.statsRow, { gap: scale(12), marginBottom: scale(24) }]}>
-                  <StatCard value={stats.newCardsReviewed} label="New Cards" icon={<BookOpen size={20} color={colors.gradeEasy} />} valueColor={colors.gradeEasy} gradientColors={[colors.gradeEasy + "30", colors.gradeEasy + "08"]} />
-                  <StatCard value={stats.oldCardsMastered} label="Mastered" icon={<CheckCircle size={20} color={colors.gradeGood} />} valueColor={colors.gradeGood} gradientColors={[colors.gradeGood + "30", colors.gradeGood + "08"]} />
-                </View>
-              </>
+                <ArrowRight size={16} color={colors.textMuted} />
+              </TouchableOpacity>
             )}
 
-            {/* Weekly Activity */}
-            <View style={styles.section}>
-              <Text style={[styles.sectionTitle, { fontSize: t.sectionTitle, color: colors.text }]}>Weekly Activity</Text>
-              <Text style={[styles.sectionSubtitle, { fontSize: t.caption, color: colors.textMuted }]}>
-                {stats.weeklyCardsReviewed} this week · {stats.monthlyCardsReviewed} this month
-              </Text>
-              <View style={[styles.chartCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-                <LineChart data={weeklyStudyData} width={cw} height={isTablet ? 240 : 200} chartConfig={chartCfg} bezier fromZero style={styles.chart} withVerticalLines={false} />
+            {/* 7-Day Habit Consistency Strip */}
+            <View style={[styles.habitCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text }}>This Week</Text>
+                <Text style={{ fontSize: 12, color: colors.textMuted, fontWeight: "600" }}>
+                  {stats.weeklyCardsReviewed} cards · Health {stats.memoryHealthScore}%
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                {dayLabels.map((lbl, idx) => {
+                  const active = (weeklyArr[idx] ?? 0) > 0;
+                  return (
+                    <View key={`${lbl}-${idx}`} style={{ alignItems: "center", gap: 5 }}>
+                      <View
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 14,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          backgroundColor: active ? colors.accent : colors.bgInput,
+                        }}
+                      >
+                        {active ? <Check size={14} color="#fff" /> : <Text style={{ fontSize: 11, color: colors.textMuted, fontWeight: "600" }}>0</Text>}
+                      </View>
+                      <Text style={{ fontSize: 11, fontWeight: "600", color: active ? colors.text : colors.textMuted }}>{lbl}</Text>
+                    </View>
+                  );
+                })}
               </View>
             </View>
 
-            {/* Memory Health */}
-            <View style={styles.section}>
-              <View style={[styles.healthCard, isTablet && { padding: scale(24) }, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
-                <MemoryHealthCircle score={stats.memoryHealthScore} t={t} colors={colors} />
-                <View style={styles.healthInfo}>
-                  <Text style={{ fontSize: t.label, color: colors.textSecondary, fontWeight: "600", marginBottom: 4 }}>
-                    {stats.memoryHealthScore >= 80 ? "Excellent retention!" : stats.memoryHealthScore >= 60 ? "Good, keep going!" : "Needs improvement"}
-                  </Text>
-                  <Text style={{ fontSize: t.small, color: colors.textMuted, lineHeight: t.small * 1.5 }}>Review volatile cards to boost your score.</Text>
+            {/* Weakest Subjects Quick-Drill */}
+            {weakSubjects.length > 0 && (
+              <View style={[styles.habitCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+                <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text, marginBottom: 10 }}>Weakest Topics</Text>
+                <View style={{ gap: 8 }}>
+                  {weakSubjects.map((subj) => (
+                    <TouchableOpacity
+                      key={subj.deckTitle}
+                      onPress={() => navigation.navigate("Study", { title: subj.deckTitle })}
+                      style={[styles.weakRow, { borderColor: colors.border }]}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", color: colors.text }}>{subj.deckTitle}</Text>
+                        <Text style={{ fontSize: 11.5, color: colors.textMuted }}>{subj.count} volatile {subj.count === 1 ? "card" : "cards"}</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Text style={{ fontSize: 12.5, fontWeight: "800", color: subj.avgRecall >= 60 ? colors.gradeHard : colors.accent }}>
+                          {subj.avgRecall}% recall
+                        </Text>
+                        <ArrowRight size={14} color={colors.textMuted} />
+                      </View>
+                    </TouchableOpacity>
+                  ))}
                 </View>
               </View>
-            </View>
+            )}
 
-            {/* Volatile Topics */}
-            <View style={styles.section}>
-              <VolatileTopicsCircle high={stats.volatileCards.high} moderate={stats.volatileCards.moderate} low={stats.volatileCards.low} t={t} colors={colors} />
-            </View>
-
-            {/* Expected Volatility */}
-            <View style={styles.section}>
-              <ExpectedVolatilityGraph data={stats.expectedVolatility} chartW={vCw} t={t} colors={colors} />
-            </View>
-
-            {/* Remaining Memory */}
-            <View style={styles.section}>
-              <RemainingMemoryBar percentage={stats.remainingMemory} t={t} colors={colors} />
-            </View>
-
-            {/* CTA */}
+            {/* Collapsible Detailed Insights */}
             <TouchableOpacity
-              style={[styles.startButton, { ...colors.cardShadowLg }]}
-              activeOpacity={0.85}
-              onPress={() => navigation.navigate("Study", { title: "Quick Study" })}
-              accessibilityLabel="Start studying"
+              onPress={() => setShowInsights((v) => !v)}
+              activeOpacity={0.8}
+              style={[styles.insightsToggle, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}
               accessibilityRole="button"
+              accessibilityLabel={showInsights ? "Hide detailed insights" : "Show detailed insights"}
             >
-              <LinearGradient
-                colors={[colors.accent, colors.accentGradientEnd]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.ctaGradient}
-              >
-                <Text style={{ fontSize: t.body, fontWeight: "800", color: colors.textInverse, letterSpacing: 0.5 }}>Start Studying</Text>
-                <ArrowRight size={18} color={colors.textInverse} style={{ marginLeft: 8 }} />
-              </LinearGradient>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Brain size={16} color={healthColor} />
+                <Text style={{ fontSize: 14, fontWeight: "700", color: colors.text }}>
+                  Detailed Memory Insights
+                </Text>
+              </View>
+              {showInsights ? <ChevronUp size={18} color={colors.textMuted} /> : <ChevronDown size={18} color={colors.textMuted} />}
             </TouchableOpacity>
+
+            {showInsights && (
+              <View style={{ marginTop: 14, gap: 14 }}>
+                {/* Weekly Activity Chart with Smart Empty State */}
+                <View style={[styles.chartCard, { backgroundColor: colors.bgCard, ...colors.cardShadow, padding: 16 }]}>
+                  <View style={{ width: "100%", flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+                    <Text style={{ fontSize: t.heading, fontWeight: "800", color: colors.text }}>Weekly Activity</Text>
+                    <Text style={{ fontSize: 12, color: colors.textMuted }}>{stats.monthlyCardsReviewed} this month</Text>
+                  </View>
+                  {stats.weeklyCardsReviewed === 0 ? (
+                    <Text style={{ fontSize: t.small, color: colors.textMuted, paddingVertical: 12 }}>
+                      Complete your first study session to see your weekly trend.
+                    </Text>
+                  ) : (
+                    <LineChart data={weeklyStudyData} width={cw} height={155} chartConfig={chartCfg} bezier fromZero style={styles.chart} withVerticalLines={false} />
+                  )}
+                </View>
+
+                <View style={[styles.healthCard, { backgroundColor: colors.bgCard, ...colors.cardShadow, flexDirection: "column", alignItems: "stretch" }]}>
+                  <MemoryHealthCircle score={stats.memoryHealthScore} t={t} colors={colors} />
+                  <Text style={{ fontSize: t.small, color: colors.textMuted, marginTop: 10 }}>
+                    {stats.memoryHealthScore >= 80 ? "Excellent retention! Keep it up." : stats.memoryHealthScore >= 60 ? "Good, keep going! Review volatile cards to boost your score." : "Review volatile cards to improve your score."}
+                  </Text>
+                </View>
+
+                <VolatileTopicsCircle high={stats.volatileCards.high} moderate={stats.volatileCards.moderate} low={stats.volatileCards.low} t={t} colors={colors} />
+
+                {/* Actionable Top Volatile Cards */}
+                {stats.top40VolatileCards.length > 0 && (
+                  <View style={[styles.volatileContainer, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                      <Text style={{ fontSize: t.heading, fontWeight: "800", color: colors.text }}>Cards to Review</Text>
+                      <TouchableOpacity onPress={() => navigation.navigate("Study", { title: "Volatile Cards" })}>
+                        <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.accent }}>Review Now →</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ gap: 8 }}>
+                      {stats.top40VolatileCards.slice(0, 3).map((vc) => (
+                        <View key={vc.cardId} style={[styles.weakRow, { borderColor: colors.border }]}>
+                          <View style={{ flex: 1, marginRight: 8 }}>
+                            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: colors.text }}>{vc.front}</Text>
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: colors.textMuted }}>{vc.deckTitle}</Text>
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: colors.accent }}>{toPct(vc.recallProbability)}%</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                <ExpectedVolatilityGraph data={stats.expectedVolatility} chartW={vCw} t={t} colors={colors} />
+
+                <RemainingMemoryBar percentage={stats.remainingMemory} t={t} colors={colors} />
+              </View>
+            )}
           </>
         )}
       </ScrollView>
+
+      {/* Exam Track & Daily Goal Modal */}
+      <Modal visible={showGoalModal} transparent animationType="fade" onRequestClose={() => setShowGoalModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalCard, { backgroundColor: colors.bgCard }]}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <Text style={{ fontSize: 18, fontWeight: "800", color: colors.text }}>Exam &amp; Daily Goal</Text>
+              <TouchableOpacity onPress={() => setShowGoalModal(false)} accessibilityLabel="Close">
+                <X size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted, marginBottom: 8 }}>EXAM TRACK</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
+              {COURSES.map((c) => {
+                const active = selectedCourse === c;
+                return (
+                  <TouchableOpacity
+                    key={c}
+                    onPress={() => setSelectedCourse(c)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: active ? colors.accent : colors.border,
+                      backgroundColor: active ? colors.accent + "18" : "transparent",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12.5, fontWeight: "700", color: active ? colors.accent : colors.text }}>{c}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted, marginBottom: 6 }}>DAILY CARD GOAL</Text>
+            <TextInput
+              value={goalInput}
+              onChangeText={setGoalInput}
+              keyboardType="number-pad"
+              placeholder="30"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.modalInput, { backgroundColor: colors.bgInput, color: colors.text, borderColor: colors.border }]}
+            />
+
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted, marginBottom: 6, marginTop: 12 }}>EXAM DATE (YYYY-MM-DD, OPTIONAL)</Text>
+            <TextInput
+              value={examDateInput}
+              onChangeText={setExamDateInput}
+              placeholder="2026-06-15"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.modalInput, { backgroundColor: colors.bgInput, color: colors.text, borderColor: colors.border }]}
+            />
+
+            <TouchableOpacity
+              onPress={savePreferences}
+              style={{ backgroundColor: colors.accent, borderRadius: 12, paddingVertical: 13, alignItems: "center", marginTop: 18 }}
+            >
+              <Text style={{ color: "#fff", fontWeight: "800", fontSize: 15 }}>Save Preferences</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <MenuModal visible={showMenu} onClose={() => setShowMenu(false)} onLogout={() => { (navigation as any).reset({ index: 0, routes: [{ name: "Login" }] }); }} onNavigate={(screen) => (navigation as any).navigate(screen)} selectedCourse={selectedCourse} onCourseChange={setSelectedCourse} />
     </SafeAreaView>
@@ -369,48 +734,41 @@ export function HomeScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14 },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 12 },
   headerLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
-  headerIconBtn: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  menuButton: { width: 40, height: 40, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  dropdownContainer: { position: "relative", zIndex: 1000 },
-  dropdownButton: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 14 },
-  dropdownMenu: { position: "absolute", top: 46, right: 0, borderRadius: 16, minWidth: 140, overflow: "hidden" },
-  dropdownItem: { paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1 },
+  headerIconBtn: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  menuButton: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  coursePill: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 12, borderWidth: 1 },
   content: { flex: 1 },
-  loadingContainer: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 80 },
-  errorBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 16, padding: 16, marginBottom: 20, borderWidth: 1 },
-  statsRow: { flexDirection: "row" },
-  statCard: { flex: 1, flexDirection: "row", alignItems: "center", padding: 16, borderRadius: 20 },
-  statIconBg: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", marginRight: 12 },
-  statValue: { fontWeight: "900", marginBottom: 2, letterSpacing: -0.5 },
-  statLabel: { fontWeight: "600" },
-  section: { marginBottom: 28 },
-  sectionTitle: { fontWeight: "800", marginBottom: 4, letterSpacing: -0.3 },
-  sectionSubtitle: { marginBottom: 14 },
+  offlinePill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, marginBottom: 12 },
+  errorBanner: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 16, padding: 14, marginBottom: 14, borderWidth: 1 },
+  heroCard: { borderRadius: 22, padding: 18, marginBottom: 12 },
+  streakPill: { flexDirection: "row", alignItems: "center", backgroundColor: "rgba(255,255,255,0.22)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20 },
+  heroButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", backgroundColor: "#fff", borderRadius: 14, paddingVertical: 12 },
+  modeChip: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 11, paddingHorizontal: 8, borderRadius: 14 },
+  continueCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 16, marginBottom: 12 },
+  playIconWrap: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  habitCard: { borderRadius: 18, padding: 16, marginBottom: 12 },
+  weakRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 10, borderRadius: 12, borderWidth: 1 },
+  insightsToggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
   chartCard: { borderRadius: 20, paddingTop: 14, paddingHorizontal: 8, paddingBottom: 6, alignItems: "center", overflow: "hidden" },
   chart: { borderRadius: 16 },
-  healthCard: { borderRadius: 20, padding: 20, flexDirection: "row", alignItems: "center" },
-  healthInfo: { flex: 1, marginLeft: 20 },
-  volatileContainer: { borderRadius: 20, padding: 20 },
+  healthCard: { borderRadius: 20, padding: 18 },
+  volatileContainer: { borderRadius: 20, padding: 18 },
   volatileSectionTitle: { fontWeight: "800", marginBottom: 4 },
-  volatileSubtitle: { marginBottom: 16 },
-  volatileCircleWrapper: { alignItems: "center", justifyContent: "center", position: "relative", marginBottom: 16 },
-  volatileCenterText: { position: "absolute", alignItems: "center" },
-  volatileLegend: { gap: 10 },
-  legendItem: { flexDirection: "row", alignItems: "center" },
-  legendDot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
-  startButton: { marginTop: 32, marginBottom: 40, borderRadius: 20, overflow: "hidden" },
-  ctaGradient: { flexDirection: "row", alignItems: "center", justifyContent: "center", paddingVertical: 18, paddingHorizontal: 32, borderRadius: 20 },
-  volatilityGraphContainer: { borderRadius: 20, padding: 20 },
+  volatileSubtitle: { marginBottom: 12 },
+  volatilityGraphContainer: { borderRadius: 20, padding: 18 },
   volatilityGraphTitle: { fontWeight: "800", marginBottom: 4 },
-  volatilityGraphSubtitle: { marginBottom: 14 },
+  volatilityGraphSubtitle: { marginBottom: 12 },
   volatilityChartCard: { alignItems: "center", overflow: "hidden" },
   volatilityChart: { borderRadius: 12 },
-  remainingMemoryContainer: { borderRadius: 20, padding: 20 },
-  remainingMemoryHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 },
+  remainingMemoryContainer: { borderRadius: 20, padding: 18 },
+  remainingMemoryHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
   remainingMemoryTitle: { fontWeight: "800" },
   remainingMemoryBarBackground: { height: 10, borderRadius: 5, overflow: "hidden" },
   remainingMemoryBarFill: { height: "100%", borderRadius: 5 },
   remainingMemoryHint: { marginTop: 10, textAlign: "center" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center", padding: 20 },
+  modalCard: { borderRadius: 20, padding: 20 },
+  modalInput: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 11, fontSize: 15 },
 });

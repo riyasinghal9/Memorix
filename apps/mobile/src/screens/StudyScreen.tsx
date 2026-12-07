@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import {
-  Alert, Animated, Image, PanResponder, Share,
+  Alert, Animated, Image, PanResponder, Platform, Share,
   ScrollView, StatusBar, StyleSheet,
   Text, TouchableOpacity, View, useWindowDimensions,
 } from "react-native";
@@ -12,13 +12,14 @@ import { api, API_BASE_URL } from "../api";
 import { queueGrade, useOfflineSync } from "../offlineQueue";
 import { ChevronLeft, Play, Pause, Bookmark, RotateCcw, ArrowRight, X, AlertTriangle, Check, CheckCheck, Star, Info } from "lucide-react-native";
 import { useResponsive } from "../hooks/useResponsive";
+import { useSopConfiguration } from "../hooks/useSopConfiguration";
 import { useTheme } from "../hooks/useTheme";
 import { useShake } from "../hooks/useShake";
 import { usePreventScreenshots } from "../hooks/usePreventScreenshots";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
 import { RichText } from "../components/RichText";
 import * as SecureStore from "expo-secure-store";
-import type { CardTypeData, TableCardData } from "@flashcards/shared";
+import { normalizeCardTypeSopRules, normalizeCardVisualStyle, type CardTypeData, type ImageOcclusionBox, type TableCardData } from "@flashcards/shared";
 
 // Swipe thresholds
 const SWIPE_THRESHOLD      = 80;  // min horizontal drag to commit a grade
@@ -110,16 +111,28 @@ export function StudyScreen({ route, navigation }: Props) {
   const [queue, setQueue]       = useState<QueueItem[]>([]);
   const [index, setIndex]       = useState(0);
   const [showBack, setShowBack] = useState(false);
+  const [revealedMaskIds, setRevealedMaskIds] = useState<string[]>([]);
+  const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
   const [grading, setGrading]   = useState(false);
   const [audioSource, setAudioSource] = useState<string | null>(null);
   const [swipeLabel, setSwipeLabel]   = useState<SwipeLabel | null>(null);
   const [isBookmarked, setIsBookmarked] = useState(false);
   const [showHint, setShowHint]         = useState(false);
 
+  const { settings: sopSettings } = useSopConfiguration();
+  const visualStyle = normalizeCardVisualStyle(sopSettings.builderConfig?.visualStyle);
+  const cardTypeRules = normalizeCardTypeSopRules(sopSettings.builderConfig?.cardTypeRules);
+  const sopFontFamily = visualStyle.fontFamily === "serif"
+    ? Platform.select({ ios: "Georgia", android: "serif", default: "serif" })
+    : visualStyle.fontFamily === "mono"
+      ? Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" })
+      : undefined;
+
   const player       = useAudioPlayer(audioSource ? { uri: audioSource } : undefined);
   const playerStatus = useAudioPlayerStatus(player);
   const isPlayingAudio = playerStatus.playing;
   const current = useMemo(() => queue[index]?.card ?? null, [queue, index]);
+  const currentOcclusions: ImageOcclusionBox[] = current?.cardData?.image?.occlusions ?? [];
   const currentTable = current?.cardData?.table ?? null;
   const currentTableLayout = currentTable ? getStudyTableLayout(currentTable) : null;
 
@@ -163,9 +176,11 @@ export function StudyScreen({ route, navigation }: Props) {
       .catch(() => {});
   }, []);
 
-  // Reset bookmark state on each new card
+  // Reset bookmark & occlusion state on each new card
   useEffect(() => {
     setIsBookmarked(false);
+    setRevealedMaskIds([]);
+    setImageAspectRatio(null);
     hintShownForCard.current = false;
   }, [index]);
 
@@ -647,7 +662,17 @@ export function StudyScreen({ route, navigation }: Props) {
                   </View>
                 )}
                 {current.cardType === "cloze" && current.clozeText ? (
-                  <Text style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
+                  <Text
+                    style={[
+                      s.questionText,
+                      {
+                        fontSize: visualStyle.questionFontSize,
+                        lineHeight: Math.round(visualStyle.questionFontSize * visualStyle.lineHeight),
+                        fontFamily: sopFontFamily,
+                        color: colors.text,
+                      },
+                    ]}
+                  >
                     {current.clozeText.split("{{blank}}").map((part, i, arr) => (
                       <React.Fragment key={i}>
                         {part}
@@ -660,7 +685,17 @@ export function StudyScreen({ route, navigation }: Props) {
                     ))}
                   </Text>
                 ) : (
-                  <RichText style={[s.questionText, { fontSize: t.cardQuestion + 2, color: colors.text }]}>
+                  <RichText
+                    style={[
+                      s.questionText,
+                      {
+                        fontSize: visualStyle.questionFontSize,
+                        lineHeight: Math.round(visualStyle.questionFontSize * visualStyle.lineHeight),
+                        fontFamily: sopFontFamily,
+                        color: colors.text,
+                      },
+                    ]}
+                  >
                     {current.front}
                   </RichText>
                 )}
@@ -684,7 +719,15 @@ export function StudyScreen({ route, navigation }: Props) {
                             {node.kind === "decision" && (
                               <Text style={{ marginBottom: 4, fontSize: t.tiny, color: colors.textMuted }}>DECISION</Text>
                             )}
-                            <Text style={{ fontSize: t.body, color: colors.text, fontWeight: "600" }}>
+                            <Text
+                              style={{
+                                fontSize: visualStyle.richMediaFontSize,
+                                lineHeight: Math.round(visualStyle.richMediaFontSize * visualStyle.lineHeight),
+                                fontFamily: sopFontFamily,
+                                color: colors.text,
+                                fontWeight: "600",
+                              }}
+                            >
                               {node.hideWholeNode && !showBack ? "________________" : flowchartLabel(node.label, showBack)}
                             </Text>
                           </View>
@@ -771,7 +814,15 @@ export function StudyScreen({ route, navigation }: Props) {
                                 borderColor: colors.border,
                               }}
                             >
-                              <Text style={{ fontSize: t.caption, color: rowIndex === 0 ? colors.text : colors.textSecondary, fontWeight: rowIndex === 0 ? "700" : "400" }}>
+                              <Text
+                                style={{
+                                  fontSize: visualStyle.richMediaFontSize,
+                                  lineHeight: Math.round(visualStyle.richMediaFontSize * visualStyle.lineHeight),
+                                  fontFamily: sopFontFamily,
+                                  color: rowIndex === 0 ? colors.text : colors.textSecondary,
+                                  fontWeight: rowIndex === 0 ? "700" : "400",
+                                }}
+                              >
                                 {row[columnIndex] ?? ""}
                               </Text>
                             </View>
@@ -818,13 +869,81 @@ export function StudyScreen({ route, navigation }: Props) {
                   </ScrollView>
                 )}
 
-                {current.imageUrl && (
-                  <Image
-                    source={{ uri: `${API_BASE_URL}${current.imageUrl}` }}
-                    style={[s.cardImage as any, { height: isTablet ? 260 : 180 }]}
-                    resizeMode="contain"
-                  />
-                )}
+                {current.imageUrl && (() => {
+                  const maxFrameW = Math.min(SCREEN_WIDTH - 96, isTablet ? 640 : 340);
+                  const maxFrameH = Math.min(visualStyle.richMediaFrameHeight, isTablet ? 360 : 260);
+                  const ratio = imageAspectRatio ?? (16 / 9);
+                  let frameW = maxFrameW;
+                  let frameH = frameW / ratio;
+                  if (frameH > maxFrameH) {
+                    frameH = maxFrameH;
+                    frameW = frameH * ratio;
+                  }
+                  return (
+                    <View style={{ alignItems: "center", marginTop: 14 }}>
+                      <View style={{ width: frameW, height: frameH, position: "relative" }}>
+                        <Image
+                          source={{ uri: `${API_BASE_URL}${current.imageUrl}` }}
+                          style={{ width: frameW, height: frameH, borderRadius: 8 }}
+                          resizeMode="contain"
+                          onLoad={(event) => {
+                            const src = event.nativeEvent?.source;
+                            if (src?.width && src?.height) {
+                              setImageAspectRatio(src.width / src.height);
+                            }
+                          }}
+                        />
+                        {currentOcclusions.map((box, boxIndex) => {
+                          const isRevealed = showBack || revealedMaskIds.includes(box.id);
+                          return (
+                            <TouchableOpacity
+                              key={box.id}
+                              activeOpacity={0.85}
+                              accessibilityRole="button"
+                              accessibilityLabel={isRevealed ? `Occlusion mask ${boxIndex + 1} revealed` : `Tap to reveal occlusion mask ${boxIndex + 1}`}
+                              onPress={() => {
+                                if (showBack) return;
+                                if (cardTypeRules.imageDefaultRevealMode === "all") {
+                                  setShowBack(true);
+                                  return;
+                                }
+                                setRevealedMaskIds((prev) =>
+                                  prev.includes(box.id) ? prev.filter((id) => id !== box.id) : [...prev, box.id]
+                                );
+                              }}
+                              style={{
+                                position: "absolute",
+                                left: `${box.x}%`,
+                                top: `${box.y}%`,
+                                width: `${box.width}%`,
+                                height: `${box.height}%`,
+                                borderRadius: 4,
+                                borderWidth: isRevealed ? 1.5 : 2,
+                                borderStyle: isRevealed ? "dashed" : "solid",
+                                borderColor: isRevealed ? "rgba(13, 148, 136, 0.55)" : "#0d9488",
+                                backgroundColor: isRevealed ? "transparent" : "#0d9488",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                paddingHorizontal: 4,
+                              }}
+                            >
+                              {!isRevealed && box.label?.trim() ? (
+                                <Text numberOfLines={1} style={{ color: "#ffffff", fontSize: 11, fontWeight: "700", textAlign: "center" }}>
+                                  {box.label.trim()}
+                                </Text>
+                              ) : null}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      {currentOcclusions.length > 0 && !showBack && (
+                        <Text style={{ marginTop: 6, fontSize: 11, color: colors.textMuted, textAlign: "center" }}>
+                          Tap any mask to reveal single answer
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })()}
               </View>
 
               {/* Answer (visible after reveal) */}
@@ -837,7 +956,17 @@ export function StudyScreen({ route, navigation }: Props) {
                   </View>
 
                   {current.cardType !== "cloze" && current.back?.trim() && (
-                    <RichText style={[s.answerText, { fontSize: t.body + 1, color: colors.textSecondary }]}>
+                    <RichText
+                      style={[
+                        s.answerText,
+                        {
+                          fontSize: visualStyle.answerFontSize,
+                          lineHeight: Math.round(visualStyle.answerFontSize * visualStyle.lineHeight),
+                          fontFamily: sopFontFamily,
+                          color: colors.textSecondary,
+                        },
+                      ]}
+                    >
                       {current.back}
                     </RichText>
                   )}

@@ -53,6 +53,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const token = await reply.jwtSign({ sub: user.id }, { expiresIn: "30d" });
     const refreshToken = await generateRefreshToken(user.id);
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } as any }).catch(() => {});
 
     // Generate email verification token
     const plainVerifyToken = randomBytes(32).toString("hex");
@@ -74,6 +75,9 @@ export async function authRoutes(app: FastifyInstance) {
     const body = loginSchema.parse(req.body);
     const user = await prisma.user.findUnique({ where: { email: body.email } });
     if (!user) return reply.code(401).send({ message: "Invalid credentials" });
+    if (user.isActive === false) {
+      return reply.code(403).send({ message: "Your account has been suspended. Contact an administrator." });
+    }
 
     const ok = await verifyPassword(body.password, user.passwordHash);
     if (!ok) return reply.code(401).send({ message: "Invalid credentials" });
@@ -91,6 +95,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const token = await reply.jwtSign({ sub: user.id }, { expiresIn: "30d" });
     const refreshToken = await generateRefreshToken(user.id);
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } as any }).catch(() => {});
 
     return {
       token,
@@ -242,6 +247,7 @@ export async function authRoutes(app: FastifyInstance) {
 
     const token = await reply.jwtSign({ sub: user.id }, { expiresIn: "30d" });
     const refreshToken = await generateRefreshToken(user.id);
+    await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } as any }).catch(() => {});
     return {
       token,
       refreshToken,

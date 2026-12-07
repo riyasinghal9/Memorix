@@ -1,0 +1,5 @@
+ALTER TABLE "Card"
+  ADD COLUMN "isPyq" BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN "pyqExam" TEXT,
+  ADD COLUMN "pyqOtherExam" TEXT,
+  ADD COLUMN "pyqYear" INTEGER;

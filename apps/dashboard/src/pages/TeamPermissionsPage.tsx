@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { api } from "../api";
+import { ArrowLeft } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { api, fetchMe } from "../api";
 
-const OPERATIONAL_ROLES = ["CREATOR", "CONTENT_LEAD", "ADMIN"] as const;
+const OPERATIONAL_ROLES = ["CREATOR", "CONTENT_LEAD", "EDUCATOR", "ADMIN"] as const;
 type OperationalRole = typeof OPERATIONAL_ROLES[number];
 
 const PERMISSIONS = [
@@ -46,6 +47,15 @@ type TeamMember = {
 
 export function TeamPermissionsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const resetAt = (location.state as { resetAt?: number } | null)?.resetAt;
+
+  useEffect(() => {
+    if (!resetAt) return;
+    setSelectedOnboarding(null);
+    setEditingOnboarding(null);
+    setShowOnboarding(false);
+  }, [resetAt]);
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<string | null>(null);
@@ -241,41 +251,221 @@ export function TeamPermissionsPage() {
     }
   }
 
+  const [roleFilter, setRoleFilter] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("");
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
+  const [educatorTracks, setEducatorTracks] = useState<Array<{ id: string; name: string; brandName?: string | null }>>([]);
+  const [inviteMode, setInviteMode] = useState<"direct" | "hr">("direct");
+  const [directInviteForm, setDirectInviteForm] = useState({ displayName: "", email: "", role: "CREATOR", educatorTrackId: "" });
+  const [directInviteResult, setDirectInviteResult] = useState<{ activationUrl: string; loginEmail: string } | null>(null);
+  const [resetLinkModal, setResetLinkModal] = useState<{ email: string; resetUrl: string } | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [editingMember, setEditingMember] = useState<TeamMember | null>(null);
+  const [memberProfileForm, setMemberProfileForm] = useState({ displayName: "", email: "" });
+  const [removingMember, setRemovingMember] = useState<TeamMember | null>(null);
+  const [reassignToUserId, setReassignToUserId] = useState("");
+  const [showAuditModal, setShowAuditModal] = useState(false);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
   const filtered = members.filter((member) => {
     const query = search.toLowerCase();
-    return !query || member.email.toLowerCase().includes(query) || (member.displayName ?? "").toLowerCase().includes(query);
+    const matchesQuery = !query || member.email.toLowerCase().includes(query) || (member.displayName ?? "").toLowerCase().includes(query);
+    const matchesRole = !roleFilter || member.role === roleFilter;
+    const isActive = (member as any).isActive !== false;
+    const matchesStatus = !statusFilter || (statusFilter === "ACTIVE" ? isActive : !isActive);
+    return matchesQuery && matchesRole && matchesStatus;
   });
+
+  useEffect(() => {
+    api.educators().then((list) => setEducatorTracks(list)).catch(() => {});
+    fetchMe().then((me) => setCurrentUserId(me.id)).catch(() => {});
+  }, []);
+
+  async function openAuditLog() {
+    setShowAuditModal(true);
+    setAuditLoading(true);
+    try {
+      setAuditLogs(await api.teamAuditLogs());
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setAuditLoading(false);
+    }
+  }
+
+  async function saveMemberProfile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingMember) return;
+    setSaving(editingMember.id);
+    setError("");
+    try {
+      await api.updateTeamMemberProfile(editingMember.id, {
+        displayName: memberProfileForm.displayName,
+        email: memberProfileForm.email,
+      });
+      setEditingMember(null);
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function confirmRemoveMember() {
+    if (!removingMember) return;
+    setSaving(removingMember.id);
+    setError("");
+    try {
+      await api.removeTeamMember(removingMember.id, reassignToUserId || undefined);
+      setRemovingMember(null);
+      setReassignToUserId("");
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function resetPermissionsToDefault(member: TeamMember) {
+    setSaving(member.id);
+    setError("");
+    try {
+      await api.resetTeamPermissionsToDefault(member.id);
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function submitDirectInvite(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingInvite(true);
+    setError("");
+    try {
+      const res = await api.directInviteTeamMember({
+        displayName: directInviteForm.displayName,
+        email: directInviteForm.email,
+        role: directInviteForm.role,
+        educatorTrackId: directInviteForm.role === "EDUCATOR" && directInviteForm.educatorTrackId ? directInviteForm.educatorTrackId : undefined,
+      });
+      setDirectInviteResult({ activationUrl: res.activationUrl, loginEmail: res.loginEmail });
+      setDirectInviteForm({ displayName: "", email: "", role: "CREATOR", educatorTrackId: "" });
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setCreatingInvite(false);
+    }
+  }
+
+  async function toggleMemberStatus(member: TeamMember) {
+    const nextActive = (member as any).isActive === false;
+    const actionLabel = nextActive ? "reactivate" : "suspend";
+    if (!nextActive && !window.confirm(`Suspend ${member.displayName || member.email}? They will immediately lose dashboard access.`)) return;
+    setSaving(member.id);
+    setError("");
+    try {
+      await api.setTeamMemberStatus(member.id, nextActive);
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function handleResetPassword(member: TeamMember) {
+    setSaving(member.id);
+    setError("");
+    try {
+      const res = await api.resetTeamMemberPassword(member.id);
+      setResetLinkModal(res);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function handleTrackAssign(member: TeamMember, educatorTrackId: string) {
+    setSaving(member.id);
+    setError("");
+    try {
+      await api.assignMemberEducatorTrack(member.id, educatorTrackId || null);
+      await load();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(null);
+    }
+  }
 
   return (
     <div>
-      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-        <div>
-          <h1>Team & Permissions</h1>
-          <p>Control team access, onboarding, roles, and operational permissions</p>
+      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            aria-label="Back to Overview"
+            title="Back to Overview"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              border: "1px solid var(--border)",
+              background: "var(--bg-card)",
+              color: "var(--text)",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              cursor: "pointer",
+              flexShrink: 0,
+            }}
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
+          <h1 style={{ margin: 0 }}>Team &amp; Permissions</h1>
         </div>
-        <button
-          onClick={() => { setInviteResult(null); setShowOnboarding(true); }}
-          style={{ background: "var(--accent)", color: "#fff", border: 0, borderRadius: 8, padding: "10px 16px", fontWeight: 700, cursor: "pointer" }}
-        >
-          + Add Team Member
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={openAuditLog}
+            className="btn-secondary"
+            style={{ whiteSpace: "nowrap" }}
+          >
+            Audit Log
+          </button>
+          <button
+            onClick={() => { setInviteResult(null); setDirectInviteResult(null); setShowOnboarding(true); }}
+            className="btn-primary"
+            style={{ whiteSpace: "nowrap" }}
+          >
+            + Add Team Member
+          </button>
+        </div>
       </div>
 
       {onboarding.length > 0 && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <h2 style={{ fontSize: 16, marginBottom: 12 }}>Onboarding Invitations</h2>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="card" style={{ marginBottom: 10, padding: "12px 16px" }}>
+          <h2 style={{ fontSize: 14, marginBottom: 8 }}>Onboarding Invitations</h2>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             {onboarding.map((item) => (
-              <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>
-                <div>
-                  <b>{item.fullName}</b>
-                  <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>{item.personalEmail} · {item.employeeId}</div>
+              <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, border: "1px solid var(--border)", borderRadius: 8, padding: "7px 12px" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  <b style={{ fontSize: 13.5 }}>{item.fullName}</b>
+                  <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>{item.personalEmail} · {item.employeeId}</span>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
                   <span className={`badge ${item.status === "HR_VERIFIED" ? "badge-green" : item.status === "PERSONAL_DETAILS_SUBMITTED" ? "badge-blue" : "badge-yellow"}`}>{item.status.replace(/_/g, " ")}</span>
-                  <button onClick={() => navigate(`/admin/team/${item.id}`)} style={{ border: "1px solid var(--border)", background: "transparent", color: "var(--text)", borderRadius: 8, padding: "7px 10px", cursor: "pointer", fontWeight: 700 }}>View</button>
-                  <button onClick={() => openEdit(item)} style={{ border: "1px solid var(--blue)", background: "transparent", color: "var(--blue)", borderRadius: 8, padding: "7px 10px", cursor: "pointer", fontWeight: 700 }}>Edit</button>
-                  <button onClick={() => deleteOnboarding(item)} style={{ border: "1px solid var(--red)", background: "transparent", color: "var(--red)", borderRadius: 8, padding: "7px 10px", cursor: "pointer", fontWeight: 700 }}>Delete</button>
+                  <button onClick={() => navigate(`/admin/team/${item.id}`)} className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>View</button>
+                  <button onClick={() => openEdit(item)} className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }}>Edit</button>
+                  <button onClick={() => deleteOnboarding(item)} className="btn-secondary" style={{ padding: "5px 10px", fontSize: 12, color: "var(--red)", borderColor: "rgba(239,68,68,.35)" }}>Delete</button>
                 </div>
               </div>
             ))}
@@ -283,56 +473,236 @@ export function TeamPermissionsPage() {
         </div>
       )}
 
-      <div className="filter-bar" style={{ marginBottom: 16 }}>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search team member..." style={{ minWidth: 280 }} />
+      <div className="filter-bar" style={{ marginBottom: 10, padding: "10px 14px", display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search team member..." style={{ minWidth: 240, flex: "1 1 240px", height: 36, minHeight: 36 }} />
+        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label="Filter by role" style={{ minWidth: 145, height: 36, minHeight: 36 }}>
+          <option value="">All Roles</option>
+          {OPERATIONAL_ROLES.map((role) => (
+            <option key={role} value={role}>{role.replace("_", " ")}</option>
+          ))}
+        </select>
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status" style={{ minWidth: 145, height: 36, minHeight: 36 }}>
+          <option value="">All Statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="SUSPENDED">Suspended</option>
+        </select>
       </div>
 
       {error && <div style={{ background: "rgba(239,68,68,.1)", border: "1px solid var(--red)", borderRadius: 8, padding: "10px 14px", marginBottom: 16, color: "var(--red)" }}>{error}</div>}
 
       {loading ? <div className="loading">Loading team...</div> : (
-        <div className="card" style={{ padding: 0, overflowX: "auto" }}>
-          <table>
+        <div className="card team-table-card" style={{ padding: 0, overflow: "hidden" }}>
+          <style>{`
+            .team-table-card table th { padding: 9px 14px; font-size: 11px; }
+            .team-table-card table td { padding: 10px 14px; }
+          `}</style>
+          <table style={{ width: "100%", tableLayout: "auto" }}>
             <thead>
               <tr>
                 <th>Team member</th>
-                <th>Role</th>
-                {PERMISSIONS.map(([key, label]) => <th key={key} style={{ textAlign: "center", maxWidth: 130 }}>{label}</th>)}
+                <th>Role &amp; Track</th>
+                <th>Permissions</th>
+                <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((member) => (
-                <tr key={member.id}>
-                  <td>
-                    <div style={{ fontWeight: 700 }}>{member.displayName || member.email}</div>
-                    {member.displayName && <div style={{ color: "var(--text-secondary)", fontSize: 12 }}>{member.email}</div>}
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ textAlign: "center", padding: 24, color: "var(--text-secondary)" }}>
+                    No team members match the current filters.
                   </td>
-                  <td>
-                    {saving === member.id ? (
-                      <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Saving...</span>
-                    ) : (
-                      <select
-                        value={OPERATIONAL_ROLES.includes(member.role as OperationalRole) ? member.role : "CREATOR"}
-                        onChange={(e) => changeRole(member, e.target.value as OperationalRole)}
-                        style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 6, color: "var(--text)", padding: "5px 8px", fontSize: 12 }}
-                      >
-                        {OPERATIONAL_ROLES.map((role) => <option key={role} value={role}>{role.replace("_", " ")}</option>)}
-                      </select>
-                    )}
-                  </td>
-                  {PERMISSIONS.map(([key, label]) => (
-                    <td key={key} style={{ textAlign: "center" }}>
-                      <input
-                        type="checkbox"
-                        aria-label={`${label} for ${member.displayName || member.email}`}
-                        checked={!!member.permissions[key]}
-                        disabled={saving === member.id}
-                        onChange={() => toggle(member, key)}
-                        style={{ width: 18, height: 18, cursor: "pointer", accentColor: "var(--accent)" }}
-                      />
-                    </td>
-                  ))}
                 </tr>
-              ))}
+              ) : filtered.map((member) => {
+                const isActive = (member as any).isActive !== false;
+                const isSelf = currentUserId === member.id;
+                const invitePending = Boolean((member as any).invitePending);
+                const lastLoginAt = (member as any).lastLoginAt as string | null | undefined;
+                const assignedDeckCount = Number((member as any).assignedDeckCount ?? 0);
+                const overdueDeckCount = Number((member as any).overdueDeckCount ?? 0);
+                const enabledCount = PERMISSIONS.filter(([key]) => !!member.permissions[key]).length;
+                const isExpanded = expandedUserId === member.id;
+                const memberTracks: Array<{ id: string; name: string; brandName?: string | null }> = (member as any).educatorTracks || [];
+                const currentTrackId = memberTracks[0]?.id || "";
+                return (
+                  <Fragment key={member.id}>
+                    <tr style={{ opacity: isActive ? 1 : 0.68 }}>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 700 }}>{member.displayName || member.email}</span>
+                          {isSelf && <span className="badge badge-blue">You</span>}
+                          <span className={`badge ${isActive ? "badge-green" : "badge-red"}`}>
+                            {isActive ? "Active" : "Suspended"}
+                          </span>
+                          {invitePending && <span className="badge badge-yellow">Invite Pending</span>}
+                        </div>
+                        <div style={{ color: "var(--text-secondary)", fontSize: 12, marginTop: 2 }}>
+                          {member.displayName ? `${member.email} · ` : ""}
+                          {lastLoginAt ? `Last login ${new Date(lastLoginAt).toLocaleDateString()}` : "Never logged in"}
+                          {assignedDeckCount > 0 && (
+                            <>
+                              {" · "}
+                              <span style={{ color: overdueDeckCount > 0 ? "var(--red)" : "var(--text-secondary)", fontWeight: overdueDeckCount > 0 ? 600 : 400 }}>
+                                {assignedDeckCount} {assignedDeckCount === 1 ? "deck" : "decks"}
+                                {overdueDeckCount > 0 ? ` (${overdueDeckCount} overdue)` : ""}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {saving === member.id ? (
+                          <span style={{ fontSize: 12, color: "var(--text-secondary)" }}>Saving...</span>
+                        ) : (
+                          <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+                            <select
+                              value={OPERATIONAL_ROLES.includes(member.role as OperationalRole) ? member.role : "CREATOR"}
+                              onChange={(e) => changeRole(member, e.target.value as OperationalRole)}
+                              style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "5px 10px", fontSize: 12.5, height: 34, minWidth: 140 }}
+                            >
+                              {OPERATIONAL_ROLES.map((role) => <option key={role} value={role}>{role.replace("_", " ")}</option>)}
+                            </select>
+                            {member.role === "EDUCATOR" && (
+                              <select
+                                value={currentTrackId}
+                                onChange={(e) => handleTrackAssign(member, e.target.value)}
+                                aria-label={`Educator track for ${member.displayName || member.email}`}
+                                style={{ background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 8, color: "var(--text)", padding: "4px 10px", fontSize: 12, height: 32 }}
+                              >
+                                <option value="">Unassigned track</option>
+                                {educatorTracks.map((t) => (
+                                  <option key={t.id} value={t.id}>{t.brandName || t.name}</option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span className="badge badge-blue">{enabledCount} / {PERMISSIONS.length} enabled</span>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            onClick={() => setExpandedUserId(isExpanded ? null : member.id)}
+                          >
+                            {isExpanded ? "Hide Permissions" : "Edit Permissions"}
+                          </button>
+                        </div>
+                      </td>
+                      <td style={{ textAlign: "right" }}>
+                        <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            disabled={saving === member.id}
+                            onClick={() => {
+                              setEditingMember(member);
+                              setMemberProfileForm({
+                                displayName: member.displayName || "",
+                                email: member.email,
+                              });
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            style={{ padding: "5px 10px", fontSize: 12 }}
+                            disabled={saving === member.id}
+                            onClick={() => handleResetPassword(member)}
+                          >
+                            Reset Password
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            title={isSelf ? "You cannot suspend your own account" : undefined}
+                            style={{
+                              padding: "5px 10px",
+                              fontSize: 12,
+                              borderColor: isActive ? "rgba(239,68,68,.35)" : "rgba(16,185,129,.4)",
+                              color: isActive ? "var(--red)" : "var(--green)",
+                            }}
+                            disabled={saving === member.id || isSelf}
+                            onClick={() => toggleMemberStatus(member)}
+                          >
+                            {isActive ? "Suspend" : "Reactivate"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            title={isSelf ? "You cannot remove your own account" : undefined}
+                            style={{
+                              padding: "5px 10px",
+                              fontSize: 12,
+                              borderColor: "rgba(239,68,68,.35)",
+                              color: "var(--red)",
+                            }}
+                            disabled={saving === member.id || isSelf}
+                            onClick={() => {
+                              setRemovingMember(member);
+                              setReassignToUserId("");
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr key={`${member.id}-perms`}>
+                        <td colSpan={4} style={{ background: "var(--bg-card-hover)", padding: 14 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--text-secondary)" }}>
+                              Granular Permissions for {member.displayName || member.email}
+                            </div>
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              style={{ padding: "4px 10px", fontSize: 11.5 }}
+                              disabled={saving === member.id}
+                              onClick={() => resetPermissionsToDefault(member)}
+                            >
+                              Reset to Role Defaults
+                            </button>
+                          </div>
+                          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+                            {PERMISSIONS.map(([key, label]) => (
+                              <label
+                                key={key}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: 8,
+                                  padding: "8px 10px",
+                                  border: "1px solid var(--border)",
+                                  borderRadius: 8,
+                                  background: "var(--bg-card)",
+                                  cursor: "pointer",
+                                  fontSize: 13,
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${label} for ${member.displayName || member.email}`}
+                                  checked={!!member.permissions[key]}
+                                  disabled={saving === member.id}
+                                  onChange={() => toggle(member, key)}
+                                  style={{ width: 16, height: 16, cursor: "pointer", accentColor: "var(--accent)" }}
+                                />
+                                <span>{label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -511,12 +881,85 @@ export function TeamPermissionsPage() {
       {showOnboarding && (
         <div style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
           <div style={{ width: 520, maxWidth: "100%", background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12, padding: 24 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
               <h2 style={{ fontSize: 18 }}>Add Team Member</h2>
               <button onClick={() => setShowOnboarding(false)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--text-secondary)" }}>Close</button>
             </div>
 
-            {inviteResult ? (
+            <div style={{ display: "flex", gap: 8, marginBottom: 18, borderBottom: "1px solid var(--border)", paddingBottom: 10 }}>
+              <button
+                type="button"
+                className={inviteMode === "direct" ? "btn-primary" : "btn-secondary"}
+                style={{ flex: 1, padding: "8px 12px", fontSize: 13 }}
+                onClick={() => { setInviteMode("direct"); setInviteResult(null); setDirectInviteResult(null); }}
+              >
+                Quick Direct Invite
+              </button>
+              <button
+                type="button"
+                className={inviteMode === "hr" ? "btn-primary" : "btn-secondary"}
+                style={{ flex: 1, padding: "8px 12px", fontSize: 13 }}
+                onClick={() => { setInviteMode("hr"); setInviteResult(null); setDirectInviteResult(null); }}
+              >
+                Full HR Onboarding
+              </button>
+            </div>
+
+            {inviteMode === "direct" ? (
+              directInviteResult ? (
+                <div>
+                  <div style={{ padding: 14, borderRadius: 8, background: "var(--green-subtle)", color: "var(--green)", marginBottom: 16 }}>
+                    Portal account created for <b>{directInviteResult.loginEmail}</b>
+                  </div>
+                  <div className="form-group">
+                    <label>Password setup link (valid 24 hours)</label>
+                    <input value={directInviteResult.activationUrl} readOnly style={{ width: "100%" }} />
+                  </div>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <button onClick={() => copyInvite(directInviteResult.activationUrl)} className="btn-primary">Copy Setup Link</button>
+                    <a
+                      href={`mailto:${directInviteResult.loginEmail}?subject=Your Memorix portal account&body=${encodeURIComponent(`Hi,\n\nSet your Memorix password and sign in here:\n${directInviteResult.activationUrl}\n\nThank you.`)}`}
+                      className="btn-secondary"
+                      style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+                    >Share by Email</a>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={submitDirectInvite}>
+                  <div className="form-group">
+                    <label>Display Name *</label>
+                    <input value={directInviteForm.displayName} onChange={(e) => setDirectInviteForm({ ...directInviteForm, displayName: e.target.value })} placeholder="e.g. Dr. Aditi Verma" required style={{ width: "100%" }} />
+                  </div>
+                  <div className="form-group">
+                    <label>Login Email *</label>
+                    <input type="email" value={directInviteForm.email} onChange={(e) => setDirectInviteForm({ ...directInviteForm, email: e.target.value })} placeholder="name@memorix.app" required style={{ width: "100%" }} />
+                  </div>
+                  <div className="form-group">
+                    <label>Operational Role *</label>
+                    <select value={directInviteForm.role} onChange={(e) => setDirectInviteForm({ ...directInviteForm, role: e.target.value })} style={{ width: "100%" }}>
+                      {OPERATIONAL_ROLES.map((r) => (
+                        <option key={r} value={r}>{r.replace("_", " ")}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {directInviteForm.role === "EDUCATOR" && (
+                    <div className="form-group">
+                      <label>Assign Educator Track (optional)</label>
+                      <select value={directInviteForm.educatorTrackId} onChange={(e) => setDirectInviteForm({ ...directInviteForm, educatorTrackId: e.target.value })} style={{ width: "100%" }}>
+                        <option value="">Select track later</option>
+                        {educatorTracks.map((t) => (
+                          <option key={t.id} value={t.id}>{t.brandName || t.name}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <button type="submit" disabled={!directInviteForm.displayName.trim() || !directInviteForm.email.trim() || creatingInvite} className="btn-primary" style={{ width: "100%", padding: "12px" }}>
+                    {creatingInvite ? "Creating Account..." : "Create Account & Setup Link"}
+                  </button>
+                  <p style={{ marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>Creates the portal account immediately with role defaults and generates a 24-hour password setup link—no HR KYC required.</p>
+                </form>
+              )
+            ) : inviteResult ? (
               <div>
                 <div style={{ padding: 14, borderRadius: 8, background: "var(--green-subtle)", color: "var(--green)", marginBottom: 16 }}>
                   Invitation created for <b>{inviteResult.fullName}</b> · Employee ID: <b>{inviteResult.employeeId}</b>
@@ -526,10 +969,11 @@ export function TeamPermissionsPage() {
                   <input value={inviteResult.inviteUrl} readOnly style={{ width: "100%" }} />
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button onClick={() => copyInvite(inviteResult.inviteUrl)} style={{ background: "var(--accent)", color: "#fff", border: 0, borderRadius: 8, padding: "10px 14px", fontWeight: 700, cursor: "pointer" }}>Copy Link</button>
+                  <button onClick={() => copyInvite(inviteResult.inviteUrl)} className="btn-primary">Copy Link</button>
                   <a
                     href={`mailto:${inviteResult.personalEmail}?subject=Your Memorix onboarding link&body=${encodeURIComponent(`Hi ${inviteResult.fullName},\n\nPlease complete your Memorix onboarding form here:\n${inviteResult.inviteUrl}\n\nThank you.`)}`}
-                    style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "10px 14px", color: "var(--text)", fontWeight: 700 }}
+                    className="btn-secondary"
+                    style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
                   >Share by Email</a>
                 </div>
               </div>
@@ -550,9 +994,138 @@ export function TeamPermissionsPage() {
                     <option value="SUPER_ADMIN">Super Admin</option>
                   </select>
                 </div>
-                <button onClick={createInvite} disabled={!inviteName.trim() || !inviteEmail.trim() || creatingInvite} style={{ width: "100%", background: "var(--accent)", color: "#fff", border: 0, borderRadius: 8, padding: "12px", fontWeight: 700, cursor: "pointer" }}>{creatingInvite ? "Creating Invitation..." : "Create & Share Onboarding Link"}</button>
+                <button onClick={createInvite} disabled={!inviteName.trim() || !inviteEmail.trim() || creatingInvite} className="btn-primary" style={{ width: "100%", padding: "12px" }}>{creatingInvite ? "Creating Invitation..." : "Create & Share Onboarding Link"}</button>
                 <p style={{ marginTop: 12, fontSize: 12, color: "var(--text-secondary)" }}>The employee completes personal and contact details through the secure link. Payroll, role, portal activation, and documents remain HR-controlled.</p>
               </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {resetLinkModal && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: 480, maxWidth: "100%", background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12, padding: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <h2 style={{ fontSize: 18 }}>Password Reset Link</h2>
+              <button onClick={() => setResetLinkModal(null)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--text-secondary)" }}>Close</button>
+            </div>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 12 }}>
+              Share this 24-hour reset link with <b>{resetLinkModal.email}</b> so they can set a new password.
+            </p>
+            <div className="form-group">
+              <label>Reset Link</label>
+              <input value={resetLinkModal.resetUrl} readOnly style={{ width: "100%" }} />
+            </div>
+            <div style={{ display: "flex", gap: 10 }}>
+              <button onClick={() => copyInvite(resetLinkModal.resetUrl)} className="btn-primary">Copy Link</button>
+              <a
+                href={`mailto:${resetLinkModal.email}?subject=Reset your Memorix password&body=${encodeURIComponent(`Reset your Memorix password here:\n${resetLinkModal.resetUrl}\n\nThis link expires in 24 hours.`)}`}
+                className="btn-secondary"
+                style={{ textDecoration: "none", display: "inline-flex", alignItems: "center" }}
+              >Open Email</a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingMember && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: 460, maxWidth: "100%", background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12, padding: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <h2 style={{ fontSize: 18 }}>Edit Team Member</h2>
+              <button onClick={() => setEditingMember(null)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--text-secondary)" }}>Close</button>
+            </div>
+            <form onSubmit={saveMemberProfile}>
+              <div className="form-group">
+                <label>Display Name *</label>
+                <input value={memberProfileForm.displayName} onChange={(e) => setMemberProfileForm({ ...memberProfileForm, displayName: e.target.value })} required />
+              </div>
+              <div className="form-group">
+                <label>Email *</label>
+                <input type="email" value={memberProfileForm.email} onChange={(e) => setMemberProfileForm({ ...memberProfileForm, email: e.target.value })} required />
+              </div>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                <button type="button" className="btn-secondary" onClick={() => setEditingMember(null)}>Cancel</button>
+                <button type="submit" className="btn-primary" disabled={saving === editingMember.id}>
+                  {saving === editingMember.id ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {removingMember && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: 480, maxWidth: "100%", background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12, padding: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2 style={{ fontSize: 18 }}>Remove from Team</h2>
+              <button onClick={() => setRemovingMember(null)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--text-secondary)" }}>Close</button>
+            </div>
+            <p style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 14 }}>
+              Removing <b>{removingMember.displayName || removingMember.email}</b> revokes all dashboard access and demotes their account to Student.
+            </p>
+            {Number((removingMember as any).assignedDeckCount ?? 0) > 0 && (
+              <div className="form-group">
+                <label>Reassign {(removingMember as any).assignedDeckCount} active deck(s) to (optional)</label>
+                <select value={reassignToUserId} onChange={(e) => setReassignToUserId(e.target.value)}>
+                  <option value="">Leave unassigned</option>
+                  {members.filter((m) => m.id !== removingMember.id && (m as any).isActive !== false).map((m) => (
+                    <option key={m.id} value={m.id}>{m.displayName || m.email} ({m.role})</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button type="button" className="btn-secondary" onClick={() => setRemovingMember(null)}>Cancel</button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ borderColor: "rgba(239,68,68,.5)", color: "var(--red)" }}
+                disabled={saving === removingMember.id}
+                onClick={confirmRemoveMember}
+              >
+                {saving === removingMember.id ? "Removing..." : "Confirm Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showAuditModal && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 130, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
+          <div style={{ width: 680, maxWidth: "100%", maxHeight: "85vh", overflowY: "auto", background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12, padding: 24 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <h2 style={{ fontSize: 18 }}>Team Activity &amp; Audit Log</h2>
+              <button onClick={() => setShowAuditModal(false)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--text-secondary)" }}>Close</button>
+            </div>
+            {auditLoading ? (
+              <div className="loading">Loading audit log...</div>
+            ) : auditLogs.length === 0 ? (
+              <div style={{ padding: 24, textAlign: "center", color: "var(--text-secondary)", fontSize: 13 }}>
+                No team audit events recorded yet. Role, permission, profile, and status changes will appear here.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {auditLogs.map((log) => (
+                  <div key={log.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", fontSize: 13 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                      <span className="badge badge-blue">{String(log.action).replace(/_/g, " ")}</span>
+                      <span style={{ fontSize: 11.5, color: "var(--text-tertiary)" }}>{new Date(log.createdAt).toLocaleString()}</span>
+                    </div>
+                    <div>
+                      <b>{log.actor?.displayName || log.actor?.email || log.actorUserId}</b>
+                      {" → "}
+                      <b>{log.target?.displayName || log.target?.email || log.targetUserId}</b>
+                    </div>
+                    {log.details && (
+                      <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 3 }}>
+                        {JSON.stringify(log.details)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>

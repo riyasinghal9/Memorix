@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { resolveEducatorTrackId } from "../educatorTrack.js";
+import { hasPermission } from "../permissions.js";
 import { prisma } from "../prisma.js";
-
-const ADMIN_ROLES = ["ADMIN", "CONTENT_LEAD"];
 
 async function getUserRole(userId: string): Promise<string | null> {
   const user = await prisma.user.findUnique({
@@ -16,8 +16,13 @@ export async function taxonomyRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
 
   // ── GET full taxonomy tree ────────────────────────────────────────
-  app.get("/taxonomy", async () => {
+  app.get<{ Querystring: { educatorTrackId?: string } }>("/taxonomy", async (req) => {
+    const userId = (req.user as any).sub as string;
+    const role = await getUserRole(userId);
+    const educatorTrackId = await resolveEducatorTrackId(req.query?.educatorTrackId, userId, role);
+
     const subjects = await prisma.subject.findMany({
+      where: { educatorTrackId },
       include: {
         topics: {
           include: { subtopics: { orderBy: { name: "asc" } } },
@@ -29,29 +34,110 @@ export async function taxonomyRoutes(app: FastifyInstance) {
     return subjects;
   });
 
+  // ── Clone taxonomy from another educator track ───────────────────
+  const cloneTaxonomySchema = z.object({
+    sourceEducatorTrackId: z.string().min(1),
+    targetEducatorTrackId: z.string().min(1),
+  });
+
+  app.post("/taxonomy/clone", async (req, reply) => {
+    const userId = (req.user as any).sub as string;
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
+    }
+
+    const body = cloneTaxonomySchema.parse(req.body);
+    if (body.sourceEducatorTrackId === body.targetEducatorTrackId) {
+      return reply.status(400).send({ message: "Source and target educator tracks must be different." });
+    }
+
+    const sourceSubjects = await prisma.subject.findMany({
+      where: { educatorTrackId: body.sourceEducatorTrackId },
+      include: {
+        topics: {
+          include: { subtopics: true },
+        },
+      },
+      orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    });
+
+    let subjectsCreated = 0;
+    let topicsCreated = 0;
+    let subtopicsCreated = 0;
+
+    for (const srcSub of sourceSubjects) {
+      let targetSub = await prisma.subject.findFirst({
+        where: { educatorTrackId: body.targetEducatorTrackId, name: srcSub.name },
+      });
+      if (!targetSub) {
+        targetSub = await prisma.subject.create({
+          data: {
+            name: srcSub.name,
+            displayOrder: srcSub.displayOrder,
+            educatorTrackId: body.targetEducatorTrackId,
+          },
+        });
+        subjectsCreated += 1;
+      }
+
+      for (const srcTopic of srcSub.topics) {
+        let targetTopic = await prisma.topic.findFirst({
+          where: { subjectId: targetSub.id, name: srcTopic.name },
+        });
+        if (!targetTopic) {
+          targetTopic = await prisma.topic.create({
+            data: { name: srcTopic.name, subjectId: targetSub.id },
+          });
+          topicsCreated += 1;
+        }
+
+        for (const srcSubtopic of srcTopic.subtopics) {
+          const existingSubtopic = await prisma.subtopic.findFirst({
+            where: { topicId: targetTopic.id, name: srcSubtopic.name },
+          });
+          if (!existingSubtopic) {
+            await prisma.subtopic.create({
+              data: { name: srcSubtopic.name, topicId: targetTopic.id },
+            });
+            subtopicsCreated += 1;
+          }
+        }
+      }
+    }
+
+    return { ok: true, subjectsCreated, topicsCreated, subtopicsCreated };
+  });
+
   // ── Subjects ──────────────────────────────────────────────────────
-  const subjectSchema = z.object({ name: z.string().min(1).max(100).transform((v) => v.trim()) });
+  const subjectSchema = z.object({
+    name: z.string().min(1).max(100).transform((v) => v.trim()),
+    educatorTrackId: z.string().min(1).optional(),
+  });
 
   app.post("/taxonomy/subjects", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
+    const role = await getUserRole(userId);
 
     const body = subjectSchema.parse(req.body);
-    const existing = await prisma.subject.findUnique({ where: { name: body.name } });
-    if (existing) return reply.status(409).send({ message: "Subject already exists.", subject: existing });
+    const educatorTrackId = await resolveEducatorTrackId(body.educatorTrackId, userId, role);
+    const existing = await prisma.subject.findFirst({
+      where: { educatorTrackId, name: body.name },
+    });
+    if (existing) return reply.status(409).send({ message: "Subject already exists for this educator.", subject: existing });
 
-    const subject = await prisma.subject.create({ data: { name: body.name } });
+    const subject = await prisma.subject.create({
+      data: { name: body.name, educatorTrackId },
+    });
     return subject;
   });
 
   app.delete<{ Params: { subjectId: string } }>("/taxonomy/subjects/:subjectId", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
 
     const { subjectId } = req.params;
@@ -67,9 +153,8 @@ export async function taxonomyRoutes(app: FastifyInstance) {
 
   app.post("/taxonomy/topics", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
 
     const body = topicSchema.parse(req.body);
@@ -89,9 +174,8 @@ export async function taxonomyRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { topicId: string } }>("/taxonomy/topics/:topicId", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
 
     const { topicId } = req.params;
@@ -107,9 +191,8 @@ export async function taxonomyRoutes(app: FastifyInstance) {
 
   app.post("/taxonomy/subtopics", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
 
     const body = subtopicSchema.parse(req.body);
@@ -129,9 +212,8 @@ export async function taxonomyRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { subtopicId: string } }>("/taxonomy/subtopics/:subtopicId", async (req, reply) => {
     const userId = (req.user as any).sub as string;
-    const role = await getUserRole(userId);
-    if (!role || !ADMIN_ROLES.includes(role)) {
-      return reply.status(403).send({ message: "Only admins and content leads can manage taxonomy." });
+    if (!(await hasPermission(userId, "canManageTaxonomy"))) {
+      return reply.status(403).send({ message: "Missing permission to manage taxonomy." });
     }
 
     const { subtopicId } = req.params;

@@ -1,10 +1,17 @@
-import { useEffect, useState } from "react";
-import { GripVertical, UserRound } from "lucide-react";
-import { CARD_TYPE_OPTIONS, checkSopGuidelines, DEFAULT_SOP_SETTINGS, MEMORY_BEHAVIOR_TAGS, type CardType, type CardTypeData, type FlowchartCardData, type MemoryBehaviorTag, type SopSettings, type TableCardData } from "@flashcards/shared";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Braces, FileText, GitFork, GripVertical, Image as ImageIcon, MessageSquare, Table2, UserRound } from "lucide-react";
+import { autoCorrectSopText, calculateRepeatProbability, CARD_TYPE_OPTIONS, checkSopGuidelines, checkSopGuidelinesDetailed, DEFAULT_SOP_SETTINGS, DIFFICULTY_TAGS, findSimilarQuestions, getAutoDifficultyLevel, getAutoForgetabilityProbability, getCardFontFamilyCss, MEMORY_BEHAVIOR_TAGS, normalizeCardBuilderConfig, normalizeCardCategory, normalizeCardTypeSopRules, normalizeChallengeTag, normalizeDifficultyTag, normalizeExamRelevanceTags, normalizePyqExam, normalizePyqMonth, normalizeSopEnforcement, sanitizePastedPlainText, type CardCategory, type CardType, type CardTypeData, type ChallengeTag, type DifficultyTag, type ExamRelevanceTag, type FlowchartCardData, type ImageOcclusionBox, type MemoryBehaviorTag, type PyqExam, type PyqMonth, type RepeatProbabilityPyqItem, type SimilarQuestionCandidate, type SopIssueField, type SopSettings, type TableCardData } from "@flashcards/shared";
 import { api } from "../api";
+import { useEducatorWorkspace } from "../context/EducatorWorkspaceContext";
 import { parseClozeInput, previewCloze } from "../cloze";
 import { CardPreview } from "../components/CardPreview";
 import { FlowchartEditor, TableEditor } from "../components/RichCardEditors";
+import { ImageOcclusionEditor } from "../components/ImageOcclusionEditor";
+import { ChallengeTagDropdown, CognitiveTagDropdown, DifficultyTagDropdown, MemoryBehaviorTagDropdown } from "../components/MemoryBehaviorTagDropdown";
+import { ExamRelevanceTagChecklist } from "../components/ExamRelevanceTagChecklist";
+import { PyqSelector } from "../components/PyqSelector";
+import { RepeatProbabilityPreview } from "../components/RepeatProbabilityPreview";
 import { recognizeTableImage } from "../tableOcr";
 
 type ContentDeck = {
@@ -57,73 +64,6 @@ function getMemoryBehaviorTag(value?: string | null) {
   return MEMORY_BEHAVIOR_TAGS.find((tag) => tag.value === value);
 }
 
-function MemoryBehaviorTagDropdown({
-  value,
-  onChange,
-  labelId,
-  disabled = false,
-}: {
-  value: MemoryBehaviorTag | "";
-  onChange: (value: MemoryBehaviorTag | "") => void;
-  labelId: string;
-  disabled?: boolean;
-}) {
-  const selectedTag = getMemoryBehaviorTag(value);
-
-  return (
-    <details className="memory-behavior-dropdown" aria-labelledby={labelId} aria-disabled={disabled}>
-      <summary
-        className="memory-behavior-summary"
-        tabIndex={disabled ? -1 : undefined}
-        onClick={(event) => {
-          if (disabled) event.preventDefault();
-        }}
-      >
-        {selectedTag ? (
-          <span className="memory-behavior-selected">
-            <strong>{selectedTag.label}</strong>
-            <span>{selectedTag.description}</span>
-          </span>
-        ) : (
-          <span className="memory-behavior-placeholder">Select a tag</span>
-        )}
-      </summary>
-      <div className="memory-behavior-options" role="listbox" aria-labelledby={labelId}>
-        <button
-          type="button"
-          className="memory-behavior-option"
-          role="option"
-          aria-selected={!value}
-          disabled={disabled}
-          onClick={(event) => {
-            onChange("");
-            event.currentTarget.closest("details")?.removeAttribute("open");
-          }}
-        >
-          <strong>No tag</strong>
-        </button>
-        {MEMORY_BEHAVIOR_TAGS.map((tag) => (
-          <button
-            key={tag.value}
-            type="button"
-            className="memory-behavior-option"
-            role="option"
-            aria-selected={value === tag.value}
-            disabled={disabled}
-            onClick={(event) => {
-              onChange(tag.value);
-              event.currentTarget.closest("details")?.removeAttribute("open");
-            }}
-          >
-            <strong>{tag.label}</strong>
-            <span>{tag.description}</span>
-          </button>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 export function CreateContentPage() {
   const [flow, setFlow] = useState<"choose" | "new-deck" | "existing-deck" | "cards">("choose");
   const [creators, setCreators] = useState<any[]>([]);
@@ -150,13 +90,43 @@ export function CreateContentPage() {
   const [reference, setReference] = useState("");
   const [cardType, setCardType] = useState<CardType>("basic");
   const [cardPreviewOpen, setCardPreviewOpen] = useState(false);
-  const [category, setCategory] = useState("factual");
+  const [autoCorrectNotice, setAutoCorrectNotice] = useState("");
+  const [showSopOnSubmit, setShowSopOnSubmit] = useState(false);
+  const [manualCapOverride, setManualCapOverride] = useState<Record<"front" | "back" | "explanation" | "clozeText" | "caseStem", boolean>>({
+    front: false,
+    back: false,
+    explanation: false,
+    clozeText: false,
+    caseStem: false,
+  });
+  const [autoCapApplied, setAutoCapApplied] = useState<Record<"front" | "back" | "explanation" | "clozeText" | "caseStem", boolean>>({
+    front: false,
+    back: false,
+    explanation: false,
+    clozeText: false,
+    caseStem: false,
+  });
+  const [category, setCategory] = useState<CardCategory>("factual");
   const [difficulty, setDifficulty] = useState("2");
+  const [difficultyTag, setDifficultyTag] = useState<DifficultyTag | "">("");
+  const [challengeTag, setChallengeTag] = useState<ChallengeTag | "">("");
+  const [forgetabilityProbability, setForgetabilityProbability] = useState(() => String(getAutoForgetabilityProbability("factual", "")));
   const [memoryBehaviorTag, setMemoryBehaviorTag] = useState<MemoryBehaviorTag | "">("");
+  const [examRelevanceTags, setExamRelevanceTags] = useState<string[]>([]);
+  const [isPyq, setIsPyq] = useState(false);
+  const [pyqExam, setPyqExam] = useState<PyqExam | "">("");
+  const [pyqOtherExam, setPyqOtherExam] = useState("");
+  const [pyqMonth, setPyqMonth] = useState<PyqMonth | "">("");
+  const [pyqYear, setPyqYear] = useState("");
+  const [keepClassificationOnAdd, setKeepClassificationOnAdd] = useState(false);
+  const clozeInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [clozeText, setClozeText] = useState("");
   const [caseStem, setCaseStem] = useState("");
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreviewUrl, setImagePreviewUrl] = useState("");
+  const [imageOcclusions, setImageOcclusions] = useState<ImageOcclusionBox[]>([]);
+  const [crossDeckPyqCards, setCrossDeckPyqCards] = useState<RepeatProbabilityPyqItem[]>([]);
+  const [scopeQuestions, setScopeQuestions] = useState<SimilarQuestionCandidate[]>([]);
   const [flowchartData, setFlowchartData] = useState<FlowchartCardData>({ nodes: [], edges: [] });
   const [tableData, setTableData] = useState<TableCardData>({ columns: ["Column 1", "Column 2"], rows: [["", ""]], source: "manual" });
   const [tableInputMode, setTableInputMode] = useState<"manual" | "ocr">("manual");
@@ -171,9 +141,18 @@ export function CreateContentPage() {
   const [editExplanation, setEditExplanation] = useState("");
   const [editReference, setEditReference] = useState("");
   const [editMemoryBehaviorTag, setEditMemoryBehaviorTag] = useState<MemoryBehaviorTag | "">("");
+  const [editExamRelevanceTags, setEditExamRelevanceTags] = useState<string[]>([]);
+  const [editIsPyq, setEditIsPyq] = useState(false);
+  const [editPyqExam, setEditPyqExam] = useState<PyqExam | "">("");
+  const [editPyqOtherExam, setEditPyqOtherExam] = useState("");
+  const [editPyqMonth, setEditPyqMonth] = useState<PyqMonth | "">("");
+  const [editPyqYear, setEditPyqYear] = useState("");
   const [editPersonalNote, setEditPersonalNote] = useState("");
-  const [editCategory, setEditCategory] = useState<"factual" | "conceptual">("factual");
+  const [editCategory, setEditCategory] = useState<CardCategory>("factual");
   const [editDifficulty, setEditDifficulty] = useState("2");
+  const [editDifficultyTag, setEditDifficultyTag] = useState<DifficultyTag | "">("");
+  const [editChallengeTag, setEditChallengeTag] = useState<ChallengeTag | "">("");
+  const [editForgetabilityProbability, setEditForgetabilityProbability] = useState("3");
   const [editCaseStem, setEditCaseStem] = useState("");
   const [editCardData, setEditCardData] = useState<CardTypeData>({});
   const [editImageFile, setEditImageFile] = useState<File | null>(null);
@@ -186,9 +165,38 @@ export function CreateContentPage() {
   const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { activeTrackId, activeSsSubject } = useEducatorWorkspace();
+  const builderPanelRef = useRef<HTMLElement | null>(null);
+  const autoEditHandledRef = useRef<string | null>(null);
+  const resetAt = (location.state as { resetAt?: number } | null)?.resetAt;
+  const searchParams = new URLSearchParams(location.search);
+  const queryDeckId = searchParams.get("deckId") ?? "";
+  const queryCardId = searchParams.get("cardId") ?? searchParams.get("editCardId") ?? "";
+  const returnTo = searchParams.get("returnTo") ?? "";
 
   useEffect(() => {
-    Promise.all([api.creators(), api.getTaxonomy(), api.contentDecks(), api.sopSettings()])
+    if (!resetAt) return;
+    setFlow("choose");
+    setDeckId("");
+    setError("");
+    setSuccess("");
+    resetCardFields();
+    setExistingCards([]);
+    setExistingCardsLoaded(false);
+  }, [resetAt]);
+
+  useEffect(() => {
+    Promise.all([
+      api.creators(),
+      api.getTaxonomy(activeTrackId || undefined),
+      api.contentDecks({
+        educatorTrackId: activeTrackId || undefined,
+        ssSubject: activeSsSubject || undefined,
+      }),
+      api.sopSettings(),
+    ])
       .then(([c, t, decks, settings]) => {
         setCreators(c);
         setTaxonomy(t);
@@ -196,7 +204,28 @@ export function CreateContentPage() {
         setSopSettings(settings);
       })
       .catch((e: any) => setError(`Could not load content setup: ${e.message}`));
-  }, []);
+  }, [activeTrackId, activeSsSubject]);
+
+  useEffect(() => {
+    if (!queryDeckId || contentDecks.length === 0) return;
+    if (deckId !== queryDeckId) {
+      const targetDeck = contentDecks.find((item) => item.id === queryDeckId);
+      if (targetDeck) {
+        autoEditHandledRef.current = null;
+        continueWithExistingDeck(queryDeckId);
+        void loadExistingCards(queryDeckId);
+      }
+    }
+  }, [queryDeckId, contentDecks]);
+
+  useEffect(() => {
+    if (!queryCardId || !existingCardsLoaded || autoEditHandledRef.current === queryCardId) return;
+    const targetCard = existingCards.find((item) => item.id === queryCardId);
+    if (targetCard) {
+      autoEditHandledRef.current = queryCardId;
+      startEditingCard(targetCard);
+    }
+  }, [queryCardId, existingCardsLoaded, existingCards]);
 
   const subject = taxonomy.find((item) => item.id === subjectId);
   const topic = subject?.topics?.find((item: any) => item.id === topicId);
@@ -271,22 +300,59 @@ export function CreateContentPage() {
     }
   }
 
-  function resetCardFields() {
+  function resetCardFields(keepClassification = false) {
+    setShowSopOnSubmit(false);
+    setAutoCorrectNotice("");
     setCardPreviewOpen(false);
     setFront("");
     setBack("");
     setExplanation("");
     setPersonalNote("");
     setReference("");
-    setMemoryBehaviorTag("");
+    if (!keepClassification) {
+      setMemoryBehaviorTag("");
+      setDifficultyTag("");
+      setChallengeTag("");
+      setDifficulty("2");
+      setExamRelevanceTags([]);
+      setIsPyq(false);
+      setPyqExam("");
+      setPyqOtherExam("");
+      setPyqMonth("");
+      setPyqYear("");
+      setForgetabilityProbability(String(getAutoForgetabilityProbability(category, "")));
+    }
     setClozeText("");
     setCaseStem("");
     setImageFile(null);
     setImagePreviewUrl("");
+    setImageOcclusions([]);
     setFlowchartData({ nodes: [], edges: [] });
     setTableData({ columns: ["Column 1", "Column 2"], rows: [["", ""]], source: "manual" });
     setTableInputMode("manual");
     setEditingCardId(null);
+  }
+
+  function wrapClozeSelection() {
+    const input = clozeInputRef.current;
+    if (!input) {
+      setClozeText((prev) => `${prev}${prev && !prev.endsWith(" ") ? " " : ""}[answer]`);
+      return;
+    }
+    const start = input.selectionStart ?? clozeText.length;
+    const end = input.selectionEnd ?? clozeText.length;
+    const selected = clozeText.slice(start, end);
+    const wrapped = selected.trim() ? `[${selected.trim()}]` : "[answer]";
+    const next = `${clozeText.slice(0, start)}${wrapped}${clozeText.slice(end)}`;
+    setClozeText(next);
+    requestAnimationFrame(() => {
+      input.focus();
+      if (selected.trim()) {
+        input.setSelectionRange(start + wrapped.length, start + wrapped.length);
+      } else {
+        input.setSelectionRange(start + 1, start + wrapped.length - 1);
+      }
+    });
   }
 
   function selectDeck(id: string) {
@@ -320,9 +386,14 @@ export function CreateContentPage() {
     setLoadingExistingCards(true);
     setError("");
     try {
-      const cards = await api.contentDeckCards(id);
+      const [cards, authoringContext] = await Promise.all([
+        api.contentDeckCards(id),
+        api.contentDeckAuthoringContext(id).catch(() => null),
+      ]);
       setExistingCards(cards);
       setExistingCardsLoaded(true);
+      setCrossDeckPyqCards(authoringContext?.crossDeckPyqCards ?? []);
+      setScopeQuestions(authoringContext?.scopeQuestions ?? []);
     } catch (e: any) {
       setError(`Could not load cards for this deck: ${e.message}`);
     } finally {
@@ -331,27 +402,58 @@ export function CreateContentPage() {
   }
 
   function startEditingCard(card: any) {
-    if (card.cardStatus === "APPROVED") return;
-    const type = card.cardType as CardType;
+    const type = (card.cardType as CardType) || "basic";
     setEditingCardId(card.id);
-    setEditCardType(type);
-    setEditFront(
-      type === "cloze"
-        ? (card.clozeText ?? card.front)
-          .replace(/\{\{blank\}\}/g, `[${card.back}]`)
-          .replace(/\[\.\.\.\]/g, `[${card.back}]`)
-        : card.front
+    setCardType(type);
+    if (type === "cloze") {
+      const nextCloze = (card.clozeText ?? card.front ?? "")
+        .replace(/\{\{blank\}\}/g, `[${card.back}]`)
+        .replace(/\[\.\.\.\]/g, `[${card.back}]`);
+      setClozeText(nextCloze);
+      setFront("");
+      setBack("");
+    } else {
+      setClozeText("");
+      setFront(card.front ?? "");
+      setBack(card.back ?? "");
+    }
+    setExplanation(card.explanation ?? "");
+    setReference(card.reference ?? "");
+    setPersonalNote(card.personalNote ?? "");
+    const normalizedCategory = normalizeCardCategory(card.category);
+    setCategory(normalizedCategory);
+    setMemoryBehaviorTag(card.memoryBehaviorTag ?? "");
+    setForgetabilityProbability(
+      String(card.forgetabilityProbability ?? getAutoForgetabilityProbability(normalizedCategory, card.memoryBehaviorTag, builderConfig)),
     );
-    setEditBack(card.back);
-    setEditExplanation(card.explanation ?? "");
-    setEditReference(card.reference ?? "");
-    setEditMemoryBehaviorTag(card.memoryBehaviorTag ?? "");
-    setEditPersonalNote(card.personalNote ?? "");
-    setEditCategory(card.category === "conceptual" ? "conceptual" : "factual");
-    setEditDifficulty(String(card.difficulty ?? 2));
-    setEditCaseStem(card.caseStem ?? "");
-    setEditCardData((card.cardData ?? {}) as CardTypeData);
-    setEditImageFile(null);
+    const nextDiffTag = normalizeDifficultyTag(card.difficultyTag);
+    const nextChalTag = normalizeChallengeTag(card.challengeTag);
+    setDifficultyTag(nextDiffTag);
+    setChallengeTag(nextChalTag);
+    setDifficulty(String(card.difficulty ?? getAutoDifficultyLevel(nextDiffTag, nextChalTag, builderConfig)));
+    setExamRelevanceTags(normalizeExamRelevanceTags(card.examRelevanceTags, builderConfig));
+    setIsPyq(Boolean(card.isPyq));
+    setPyqExam(normalizePyqExam(card.pyqExam));
+    setPyqOtherExam(card.pyqOtherExam ?? "");
+    setPyqMonth(normalizePyqMonth(card.pyqMonth));
+    setPyqYear(card.pyqYear ? String(card.pyqYear) : "");
+    setCaseStem(card.caseStem ?? "");
+    setFlowchartData(card.cardData?.flowchart ?? { nodes: [], edges: [] });
+    setTableData(card.cardData?.table ?? { columns: ["Column 1", "Column 2"], rows: [["", ""]], source: "manual" });
+    setTableInputMode("manual");
+    setImageFile(null);
+    setImagePreviewUrl(card.imageUrl ?? "");
+    setImageOcclusions(card.cardData?.image?.occlusions ?? []);
+    setError("");
+    setSuccess("");
+    requestAnimationFrame(() => {
+      builderPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  function cancelEditingCard() {
+    setEditingCardId(null);
+    resetCardFields(false);
     setError("");
     setSuccess("");
   }
@@ -408,7 +510,11 @@ export function CreateContentPage() {
     }
     const updatedCardData: CardTypeData | undefined = type === "flowchart"
       ? editCardData.flowchart ? { flowchart: editCardData.flowchart } : undefined
-      : type === "table" ? editCardData.table ? { table: editCardData.table } : undefined : undefined;
+      : type === "table"
+        ? editCardData.table ? { table: editCardData.table } : undefined
+        : type === "image" && editCardData.image?.occlusions?.length
+          ? { image: { occlusions: editCardData.image.occlusions } }
+          : undefined;
 
     setSavingEditedCard(true);
     setError("");
@@ -422,9 +528,18 @@ export function CreateContentPage() {
         explanation: editExplanation.trim() || null,
         reference: editReference.trim() || null,
         memoryBehaviorTag: editMemoryBehaviorTag || null,
+        examRelevanceTags: editExamRelevanceTags,
         personalNote: editPersonalNote.trim() || null,
         category: editCategory,
         difficulty: Number(editDifficulty),
+        difficultyTag: editDifficultyTag || null,
+        challengeTag: editChallengeTag || null,
+        forgetabilityProbability: Number(editForgetabilityProbability),
+        isPyq: editIsPyq,
+        pyqExam: editIsPyq ? (editPyqExam || null) : null,
+        pyqOtherExam: editIsPyq && editPyqExam === "OTHER" ? (editPyqOtherExam.trim() || null) : null,
+        pyqMonth: editIsPyq && editPyqExam === "INICET" ? (editPyqMonth || null) : null,
+        pyqYear: editIsPyq && editPyqYear.trim() ? Number(editPyqYear) : null,
         caseStem: type === "case_stem" ? editCaseStem.trim() : null,
         cardData: updatedCardData ?? null,
       });
@@ -492,6 +607,8 @@ export function CreateContentPage() {
         subjectId: subjectId || undefined,
         topicId: topicId || undefined,
         subtopicId: subtopicId || undefined,
+        educatorTrackId: activeTrackId || undefined,
+        ssSubject: activeSsSubject || undefined,
       });
       setContentDecks((decks) => [
         {
@@ -550,24 +667,212 @@ export function CreateContentPage() {
     }
   }
 
+  const builderConfig = normalizeCardBuilderConfig(sopSettings.builderConfig);
+  const visualStyle = builderConfig.visualStyle;
+  const builderVisualVars = {
+    "--card-font-family": getCardFontFamilyCss(visualStyle.fontFamily),
+    "--card-q-size": `${visualStyle.questionFontSize}px`,
+    "--card-a-size": `${visualStyle.answerFontSize}px`,
+    "--card-exp-size": `${visualStyle.explanationFontSize}px`,
+    "--card-media-size": `${visualStyle.richMediaFontSize}px`,
+    "--card-line-height": String(visualStyle.lineHeight),
+    "--card-media-frame-height": `${visualStyle.richMediaFrameHeight}px`,
+  } as React.CSSProperties;
+
+  function handleNormalizedPaste(
+    event: React.ClipboardEvent<HTMLTextAreaElement>,
+    currentValue: string,
+    setter: (next: string) => void,
+    maxLength?: number,
+  ) {
+    if (!visualStyle.normalizePastedText) return;
+    const plain = event.clipboardData.getData("text/plain");
+    if (!plain) return;
+    event.preventDefault();
+    const cleaned = sanitizePastedPlainText(plain);
+    const el = event.currentTarget;
+    const start = el.selectionStart ?? currentValue.length;
+    const end = el.selectionEnd ?? currentValue.length;
+    const merged = `${currentValue.slice(0, start)}${cleaned}${currentValue.slice(end)}`;
+    setter(typeof maxLength === "number" ? merged.slice(0, maxLength) : merged);
+  }
+
+  const enabledCardTypeOptions = CARD_TYPE_OPTIONS.filter((option) => builderConfig.enabledCardTypes.includes(option.value));
+  const cardTypeRules = normalizeCardTypeSopRules(builderConfig.cardTypeRules);
+  const sopEnforcement = normalizeSopEnforcement(builderConfig.enforcement);
   const activeText = cardType === "cloze" ? clozeText : front;
   const hasSopQuestion = ["basic", "cloze", "image"].includes(cardType)
     || (front.trim().length > 0 && back.trim().length > 0);
-  const writingWarnings = hasSopQuestion
-    ? checkSopGuidelines(activeText, cardType === "cloze" ? clozeAnswer : back, explanation, sopSettings)
+  const sopIssues = hasSopQuestion
+    ? checkSopGuidelinesDetailed(
+        {
+          cardType,
+          front,
+          back: cardType === "cloze" ? clozeAnswer : back,
+          explanation,
+          reference,
+          clozeText,
+          caseStem,
+          imageOcclusions,
+          table: tableData,
+          flowchart: flowchartData,
+          difficultyTag: difficultyTag || null,
+        },
+        sopSettings,
+      )
     : [];
+  const blockingSopErrors = sopIssues.filter((issue) => issue.severity === "error");
+
+  function issuesFor(field: SopIssueField) {
+    return sopIssues.filter((issue) => issue.field === field);
+  }
+
+  function renderFieldIssues(field: SopIssueField) {
+    if (!showSopOnSubmit) return null;
+    const list = issuesFor(field);
+    if (list.length === 0) return null;
+    return (
+      <div
+        role="status"
+        style={{
+          marginTop: 4,
+          fontSize: 12,
+          color: list.some((i) => i.severity === "error") ? "var(--red, #dc2626)" : "#b45309",
+          display: "flex",
+          flexDirection: "column",
+          gap: 2,
+        }}
+      >
+        {list.map((issue, idx) => (
+          <span key={`${issue.field}-${idx}`}>• {issue.message}</span>
+        ))}
+      </div>
+    );
+  }
+
+  function handleSopTextChange(
+    fieldKey: "front" | "back" | "explanation" | "clozeText" | "caseStem",
+    prevValue: string,
+    nextValue: string,
+    setter: (v: string) => void,
+  ) {
+    if (!nextValue.trim()) {
+      setManualCapOverride((cur) => (cur[fieldKey] ? { ...cur, [fieldKey]: false } : cur));
+      setAutoCapApplied((cur) => (cur[fieldKey] ? { ...cur, [fieldKey]: false } : cur));
+    } else if (
+      (autoCapApplied[fieldKey] && /^[a-z]/.test(nextValue)) ||
+      (prevValue.length > 0 &&
+        nextValue.length > 0 &&
+        prevValue[0] !== nextValue[0] &&
+        prevValue[0].toLowerCase() === nextValue[0].toLowerCase() &&
+        /^[a-z]/.test(nextValue))
+    ) {
+      setManualCapOverride((cur) => ({ ...cur, [fieldKey]: true }));
+    }
+    setter(nextValue);
+  }
+
+  function runAutoCorrectOnField(
+    fieldKey: "front" | "back" | "explanation" | "clozeText" | "caseStem",
+    value: string,
+    setter: (next: string) => void,
+    allowEndingPunctuation = true,
+  ) {
+    if (!value.trim()) return;
+    if (!sopEnforcement.autoCorrectOnBlurOrSave) {
+      if (sopSettings.requireCapitalizedStart && !manualCapOverride[fieldKey] && /^[a-z]/.test(value)) {
+        const capOnly = value[0].toUpperCase() + value.slice(1);
+        setter(capOnly);
+        setAutoCapApplied((cur) => ({ ...cur, [fieldKey]: true }));
+      }
+      return;
+    }
+    const res = autoCorrectSopText(value, sopSettings, {
+      allowEndingPunctuation,
+      allowCapitalizeStart: !manualCapOverride[fieldKey],
+    });
+    if (res.text !== value) {
+      setter(res.text);
+      if (res.changes.includes("capitalized start")) {
+        setAutoCapApplied((cur) => ({ ...cur, [fieldKey]: true }));
+      }
+      setAutoCorrectNotice(`Auto-corrected: ${res.changes.join(", ")}`);
+    }
+  }
+
+  function runAutoCorrectAll() {
+    const allChanges: string[] = [];
+    const apply = (
+      fieldKey: "front" | "back" | "explanation" | "clozeText" | "caseStem",
+      val: string,
+      setter: (v: string) => void,
+      allowEnding = true,
+    ) => {
+      if (!val.trim()) return val;
+      const res = autoCorrectSopText(val, sopSettings, {
+        allowEndingPunctuation: allowEnding,
+        allowCapitalizeStart: !manualCapOverride[fieldKey],
+      });
+      if (res.text !== val) {
+        setter(res.text);
+        allChanges.push(...res.changes);
+      }
+      return res.text;
+    };
+    apply("front", front, setFront, true);
+    apply("back", back, setBack, false);
+    apply("explanation", explanation, setExplanation, true);
+    apply("clozeText", clozeText, setClozeText, true);
+    apply("caseStem", caseStem, setCaseStem, true);
+    if (allChanges.length > 0) {
+      setAutoCorrectNotice(`Auto-corrected: ${[...new Set(allChanges)].join(", ")}`);
+    } else {
+      setAutoCorrectNotice("All fields already match formatting SOP.");
+    }
+  }
 
   async function createCard() {
     if (!deckId) return setError("Create or select a deck before adding cards.");
     if (loadingExistingCards) return setError("Wait for the deck's existing cards to finish loading.");
-    if (["basic", "image"].includes(cardType) && (!front.trim() || !back.trim())) {
+    setShowSopOnSubmit(true);
+    const nextFront = sopEnforcement.autoCorrectOnBlurOrSave
+      ? autoCorrectSopText(front, sopSettings, { allowCapitalizeStart: !manualCapOverride.front }).text
+      : front;
+    const nextBack = sopEnforcement.autoCorrectOnBlurOrSave
+      ? autoCorrectSopText(back, sopSettings, { allowEndingPunctuation: false, allowCapitalizeStart: !manualCapOverride.back }).text
+      : back;
+    const nextExplanation = sopEnforcement.autoCorrectOnBlurOrSave
+      ? autoCorrectSopText(explanation, sopSettings, { allowCapitalizeStart: !manualCapOverride.explanation }).text
+      : explanation;
+    const nextCloze = sopEnforcement.autoCorrectOnBlurOrSave
+      ? autoCorrectSopText(clozeText, sopSettings, { allowCapitalizeStart: !manualCapOverride.clozeText }).text
+      : clozeText;
+    const nextCaseStem = sopEnforcement.autoCorrectOnBlurOrSave
+      ? autoCorrectSopText(caseStem, sopSettings, { allowCapitalizeStart: !manualCapOverride.caseStem }).text
+      : caseStem;
+    if (nextFront !== front) setFront(nextFront);
+    if (nextBack !== back) setBack(nextBack);
+    if (nextExplanation !== explanation) setExplanation(nextExplanation);
+    if (nextCloze !== clozeText) setClozeText(nextCloze);
+    if (nextCaseStem !== caseStem) setCaseStem(nextCaseStem);
+
+    if (["basic", "image"].includes(cardType) && (!nextFront.trim() || !nextBack.trim())) {
       return setError("Question and answer are required.");
     }
     if (cardType === "cloze" && typeof parsedCloze === "string") {
       return setError(parsedCloze);
     }
-    if (cardType === "image" && !imageFile) {
+    if (cardType === "image" && !imageFile && !(editingCardId && imagePreviewUrl)) {
       return setError("Choose an image for this card.");
+    }
+    if (builderConfig.requireReference && !reference.trim()) {
+      return setError("Reference is required by current SOP settings.");
+    }
+    if (builderConfig.requireExplanation && !nextExplanation.trim()) {
+      return setError("Explanation is required by current SOP settings.");
+    }
+    if (builderConfig.requireDifficultyTag && !difficultyTag) {
+      return setError("Difficulty tag is required by current SOP settings.");
     }
     if (cardType === "flowchart" && (
       flowchartData.nodes.length === 0
@@ -579,31 +884,109 @@ export function CreateContentPage() {
     if (cardType === "table" && !tableData.rows.some((row) => row.some((cell) => cell.trim()))) {
       return setError("Add content to at least one table cell.");
     }
-    if (cardType === "case_stem" && (!caseStem.trim() || !back.trim())) {
+    if (cardType === "case_stem" && (!nextCaseStem.trim() || !nextBack.trim())) {
       return setError("Case stem and answer are required.");
     }
-    if (writingWarnings.length > 0) {
-      return setError(`Fix the following issues before submitting: ${writingWarnings.join(" ")}`);
+    const postFixIssues = hasSopQuestion
+      ? checkSopGuidelinesDetailed(
+          {
+            cardType,
+            front: nextFront,
+            back: cardType === "cloze" ? clozeAnswer : nextBack,
+            explanation: nextExplanation,
+            reference,
+            clozeText: nextCloze,
+            caseStem: nextCaseStem,
+            imageOcclusions,
+            table: tableData,
+            flowchart: flowchartData,
+            difficultyTag: difficultyTag || null,
+          },
+          sopSettings,
+        )
+      : [];
+    const postFixBlockers = postFixIssues.filter((i) => i.severity === "error");
+    if (sopEnforcement.mode === "block" && postFixBlockers.length > 0) {
+      return setError(`Fix the following SOP issues before submitting: ${postFixBlockers.map((i) => i.message).join(" ")}`);
     }
     setSavingCard(true);
     setError("");
     setSuccess("");
     try {
+      const nextCardData: CardTypeData | undefined = cardType === "flowchart"
+        ? { flowchart: flowchartData }
+        : cardType === "table"
+          ? { table: tableData }
+          : cardType === "image" && imageOcclusions.length > 0
+            ? { image: { occlusions: imageOcclusions } }
+            : undefined;
+
+      if (editingCardId) {
+        const updated = await api.updateContentCard(editingCardId, {
+          cardType,
+          front: cardType === "cloze" ? clozeText.trim() : front.trim(),
+          clozeText: cardType === "cloze" ? clozeText.trim() : null,
+          back: cardType === "cloze" ? clozeAnswer : back.trim(),
+          explanation: explanation.trim() || null,
+          reference: reference.trim() || null,
+          memoryBehaviorTag: memoryBehaviorTag || null,
+          examRelevanceTags,
+          personalNote: personalNote.trim() || null,
+          category,
+          difficulty: Number(difficulty),
+          difficultyTag: difficultyTag || null,
+          challengeTag: challengeTag || null,
+          forgetabilityProbability: Number(forgetabilityProbability),
+          isPyq,
+          pyqExam: isPyq ? (pyqExam || null) : null,
+          pyqOtherExam: isPyq && pyqExam === "OTHER" ? (pyqOtherExam.trim() || null) : null,
+          pyqMonth: isPyq && pyqExam === "INICET" ? (pyqMonth || null) : null,
+          pyqYear: isPyq && pyqYear.trim() ? Number(pyqYear) : null,
+          caseStem: cardType === "case_stem" ? caseStem.trim() : null,
+          cardData: nextCardData ?? null,
+        });
+        let uploadError = "";
+        if (cardType === "image" && imageFile) {
+          try {
+            const uploaded = await api.uploadContentCardImage(editingCardId, imageFile);
+            updated.imageUrl = uploaded.imageUrl;
+          } catch (e: any) {
+            uploadError = e.message;
+          }
+        }
+        setExistingCards((items) => items.map((item) => (item.id === editingCardId ? updated : item)));
+        setEditingCardId(null);
+        resetCardFields(false);
+        if (uploadError) {
+          setError(`Card updated, but its image could not be uploaded: ${uploadError}.`);
+        } else {
+          setSuccess("Card updated.");
+        }
+        return;
+      }
+
       const card = await api.createContentCard(deckId, {
         front: cardType === "cloze" ? clozeText.trim() : front.trim(),
         back: cardType === "cloze" ? clozeAnswer : back.trim(),
         explanation: explanation.trim() || undefined,
         reference: reference.trim() || undefined,
         memoryBehaviorTag: memoryBehaviorTag || undefined,
+        examRelevanceTags,
         personalNote: personalNote.trim() || undefined,
         difficulty: Number(difficulty),
+        difficultyTag: difficultyTag || undefined,
+        challengeTag: challengeTag || undefined,
+        forgetabilityProbability: Number(forgetabilityProbability),
+        isPyq,
+        pyqExam: isPyq ? (pyqExam || undefined) : undefined,
+        pyqOtherExam: isPyq && pyqExam === "OTHER" ? (pyqOtherExam.trim() || undefined) : undefined,
+        pyqMonth: isPyq && pyqExam === "INICET" ? (pyqMonth || undefined) : undefined,
+        pyqYear: isPyq && pyqYear.trim() ? Number(pyqYear) : undefined,
         cardType,
-        category: category as "factual" | "conceptual",
+        category,
         clozeText: cardType === "cloze" ? clozeText.trim() : undefined,
         caseStem: cardType === "case_stem" ? caseStem.trim() : undefined,
-        cardData: cardType === "flowchart"
-          ? { flowchart: flowchartData }
-          : cardType === "table" ? { table: tableData } : undefined,
+        cardData: nextCardData,
         subjectId: subjectId || undefined,
         topicId: topicId || undefined,
         subtopicId: subtopicId || undefined,
@@ -623,7 +1006,7 @@ export function CreateContentPage() {
       setContentDecks((decks) => decks.map((deck) => (
         deck.id === deckId ? { ...deck, cardCount: (deck.cardCount ?? 0) + 1 } : deck
       )));
-      resetCardFields();
+      resetCardFields(keepClassificationOnAdd);
       if (uploadError) {
         setError(`Card added, but its image could not be uploaded: ${uploadError}. Edit the card to try again.`);
       } else {
@@ -715,9 +1098,15 @@ export function CreateContentPage() {
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button
               type="button"
-              onClick={() => setFlow(flow === "cards" ? "existing-deck" : "choose")}
+              onClick={() => {
+                if (flow === "cards" && returnTo) {
+                  navigate(returnTo);
+                } else {
+                  setFlow(flow === "cards" ? "existing-deck" : "choose");
+                }
+              }}
               style={{ ...backButton, padding: "6px 10px", fontSize: 18, lineHeight: 1 }}
-              aria-label={flow === "cards" ? "Back to existing decks" : "Back"}
+              aria-label={flow === "cards" && returnTo ? "Back to previous tab" : flow === "cards" ? "Back to existing decks" : "Back"}
             >
               ←
             </button>
@@ -958,227 +1347,130 @@ export function CreateContentPage() {
                         startEditingCard(card);
                       }
                     }}
-                    role={card.cardStatus === "APPROVED" ? undefined : "button"}
-                    tabIndex={card.cardStatus === "APPROVED" ? undefined : 0}
-                    style={{ padding: "10px 12px", border: `1px solid ${dragOverCardId === card.id ? "var(--accent)" : "var(--border)"}`, borderRadius: 8, background: "var(--bg-card-hover)", opacity: draggingCardId === card.id ? 0.55 : 1, cursor: card.cardStatus === "APPROVED" ? "default" : "pointer" }}
+                    role="button"
+                    tabIndex={0}
+                    style={{ padding: "10px 12px", border: `1px solid ${dragOverCardId === card.id ? "var(--accent)" : "var(--border)"}`, borderRadius: 8, background: "var(--bg-card-hover)", opacity: draggingCardId === card.id ? 0.55 : 1, cursor: "pointer" }}
                   >
-                    {editingCardId === card.id ? (
-                      <div className="card-builder-layout edit-existing-card-layout" onClick={(event) => event.stopPropagation()}>
-                        <section className="card-builder-content">
-                          <div className="card-builder-column-heading">
-                            <h3>Edit card {index + 1}</h3>
-                          </div>
-                          <div className="create-card-type">
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-card-type-${card.id}`}>Card type</label>
-                              <select id={`edit-card-type-${card.id}`} className="create-card-input" value={editCardType} onChange={(event) => changeExistingCardType(event.target.value as CardType)} disabled={savingEditedCard}>
-                                {CARD_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                              </select>
-                            </div>
-                            <span className="create-card-hint">Changing type resets case-stem, table/flowchart data, and selected images; the question and answer are kept.</span>
-                          </div>
-                          <div className="edit-existing-card-fields">
-                            {["basic", "image"].includes(editCardType) && (
-                              <>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-question-${card.id}`}>Question *</label>
-                                  <textarea id={`edit-question-${card.id}`} className="create-card-input create-card-textarea" value={editFront} maxLength={sopSettings.questionMaxChars} onChange={(event) => setEditFront(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-answer-${card.id}`}>Answer *</label>
-                                  <textarea id={`edit-answer-${card.id}`} className="create-card-input create-card-textarea" value={editBack} maxLength={sopSettings.answerMaxChars} onChange={(event) => setEditBack(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                              </>
-                            )}
-                            {editCardType === "cloze" && (
-                              <div className="form-group create-card-field">
-                                <label htmlFor={`edit-question-${card.id}`}>Cloze text *</label>
-                                <textarea id={`edit-question-${card.id}`} className="create-card-input create-card-textarea" value={editFront} maxLength={sopSettings.questionMaxChars} onChange={(event) => setEditFront(event.target.value)} disabled={savingEditedCard} />
-                                <span className="create-card-hint">Put the hidden answer in [square brackets].</span>
-                              </div>
-                            )}
-                            {editCardType === "case_stem" && (
-                              <>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-case-stem-${card.id}`}>Case stem *</label>
-                                  <textarea id={`edit-case-stem-${card.id}`} className="create-card-input create-card-textarea" value={editCaseStem} maxLength={10000} onChange={(event) => setEditCaseStem(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-question-${card.id}`}>Question (optional)</label>
-                                  <textarea id={`edit-question-${card.id}`} className="create-card-input create-card-explanation" value={editFront} onChange={(event) => setEditFront(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-answer-${card.id}`}>Answer *</label>
-                                  <textarea id={`edit-answer-${card.id}`} className="create-card-input create-card-textarea" value={editBack} maxLength={sopSettings.answerMaxChars} onChange={(event) => setEditBack(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                              </>
-                            )}
-                            {editCardType === "flowchart" && (
-                              <>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-question-${card.id}`}>Question or prompt (optional)</label>
-                                  <textarea id={`edit-question-${card.id}`} className="create-card-input create-card-explanation" value={editFront} onChange={(event) => setEditFront(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label>Flowchart *</label>
-                                  <FlowchartEditor
-                                    value={editCardData.flowchart ?? { nodes: [], edges: [] }}
-                                    onChange={(flowchart) => setEditCardData({ flowchart })}
-                                    disabled={savingEditedCard}
-                                  />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-answer-${card.id}`}>Answer note (optional)</label>
-                                  <textarea id={`edit-answer-${card.id}`} className="create-card-input create-card-explanation" value={editBack} onChange={(event) => setEditBack(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                              </>
-                            )}
-                            {editCardType === "table" && (
-                              <>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-question-${card.id}`}>Question or prompt (optional)</label>
-                                  <textarea id={`edit-question-${card.id}`} className="create-card-input create-card-explanation" value={editFront} onChange={(event) => setEditFront(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label>Table *</label>
-                                  <TableEditor
-                                    value={editCardData.table ?? { columns: ["Column 1", "Column 2"], rows: [["", ""]], source: "manual" }}
-                                    onChange={(table) => setEditCardData({ table })}
-                                    disabled={savingEditedCard}
-                                  />
-                                </div>
-                                <div className="form-group create-card-field">
-                                  <label htmlFor={`edit-answer-${card.id}`}>Answer note (optional)</label>
-                                  <textarea id={`edit-answer-${card.id}`} className="create-card-input create-card-explanation" value={editBack} onChange={(event) => setEditBack(event.target.value)} disabled={savingEditedCard} />
-                                </div>
-                              </>
-                            )}
-                            {editCardType === "image" && (
-                              <div className="form-group create-card-field">
-                                <label htmlFor={`edit-card-image-${card.id}`}>Replace image</label>
-                                {card.cardType === "image" && card.imageUrl && <img className="rich-card-image-preview" src={card.imageUrl} alt="Current card" />}
-                                <input id={`edit-card-image-${card.id}`} className="create-card-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" onChange={(event) => setEditImageFile(event.currentTarget.files?.[0] ?? null)} disabled={savingEditedCard} />
-                              </div>
-                            )}
-                            <div className="form-group create-card-field create-card-metadata-field">
-                              <label htmlFor={`edit-explanation-${card.id}`} className="create-card-optional-label">Explanation <span className="create-card-hint create-card-optional-hint">(optional)</span></label>
-                              <textarea id={`edit-explanation-${card.id}`} className="create-card-input create-card-explanation" value={editExplanation} maxLength={sopSettings.explanationMaxChars} onChange={(event) => setEditExplanation(event.target.value)} disabled={savingEditedCard} />
-                            </div>
-                            <div className="form-group create-card-field create-card-metadata-field">
-                              <label htmlFor={`edit-reference-${card.id}`} className="create-card-optional-label">Reference <span className="create-card-hint create-card-optional-hint">(optional)</span></label>
-                              <input id={`edit-reference-${card.id}`} className="create-card-input" value={editReference} maxLength={2000} onChange={(event) => setEditReference(event.target.value)} placeholder="URL, textbook, or citation" disabled={savingEditedCard} />
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-personal-note-${card.id}`}>Internal note</label>
-                              <textarea id={`edit-personal-note-${card.id}`} className="create-card-input create-card-explanation" value={editPersonalNote} onChange={(event) => setEditPersonalNote(event.target.value)} disabled={savingEditedCard} />
-                            </div>
-                          </div>
-                        </section>
-                        <aside className="card-builder-details">
-                          <div className="card-builder-column-heading">
-                            <h3>Classification</h3>
-                          </div>
-                          <div className="create-card-taxonomy-grid">
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-category-${card.id}`}>Category</label>
-                              <select id={`edit-category-${card.id}`} className="create-card-input" value={editCategory} onChange={(event) => setEditCategory(event.target.value as "factual" | "conceptual")} disabled={savingEditedCard}>
-                                <option value="factual">Factual</option>
-                                <option value="conceptual">Conceptual</option>
-                              </select>
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-difficulty-${card.id}`}>Difficulty</label>
-                              <select id={`edit-difficulty-${card.id}`} className="create-card-input" value={editDifficulty} onChange={(event) => setEditDifficulty(event.target.value)} disabled={savingEditedCard}>
-                                {[0, 1, 2, 3, 4].map((level) => <option key={level} value={level}>{level}</option>)}
-                              </select>
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label id={`edit-memory-behavior-label-${card.id}`}>Memory-Behavior Tags</label>
-                              <MemoryBehaviorTagDropdown
-                                value={editMemoryBehaviorTag}
-                                onChange={setEditMemoryBehaviorTag}
-                                labelId={`edit-memory-behavior-label-${card.id}`}
-                                disabled={savingEditedCard}
-                              />
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-difficulty-tags-${card.id}`}>Difficulty Tags</label>
-                              <select id={`edit-difficulty-tags-${card.id}`} className="create-card-input" defaultValue="" disabled={savingEditedCard}>
-                                <option value="">Options will be added later</option>
-                              </select>
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-card-function-tags-${card.id}`}>Card Function Tags</label>
-                              <select id={`edit-card-function-tags-${card.id}`} className="create-card-input" defaultValue="" disabled={savingEditedCard}>
-                                <option value="">Options will be added later</option>
-                              </select>
-                            </div>
-                            <div className="form-group create-card-field">
-                              <label htmlFor={`edit-exam-relevance-tag-${card.id}`}>Exam Relevance Tag</label>
-                              <select id={`edit-exam-relevance-tag-${card.id}`} className="create-card-input" defaultValue="" disabled={savingEditedCard}>
-                                <option value="">Options will be added later</option>
-                              </select>
-                            </div>
-                          </div>
-                        </aside>
-                        <div className="edit-existing-card-actions">
-                          <button onClick={() => setEditingCardId(null)} disabled={savingEditedCard} style={backButton}>Cancel</button>
-                          <button onClick={() => saveExistingCard(card)} disabled={savingEditedCard} style={primaryButton}>{savingEditedCard ? "Saving..." : "Save changes"}</button>
-                        </div>
+                    <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
+                      <strong style={{ color: "var(--text-tertiary)" }}>{index + 1}.</strong>
+                      <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{card.front}</div>
+                      <div style={{ color: "var(--text-secondary)", fontSize: 14, overflowWrap: "anywhere" }}>{card.back}</div>
+                      <div onClick={(event) => event.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                        <button onClick={() => startEditingCard(card)} style={backButton} aria-label={`Edit card ${index + 1}`}>{editingCardId === card.id ? "Editing" : "Edit"}</button>
+                        <button
+                          type="button"
+                          draggable={!reorderingCards}
+                          onDragStart={(event) => {
+                            event.dataTransfer.effectAllowed = "move";
+                            event.dataTransfer.setData("text/plain", card.id);
+                            setDraggingCardId(card.id);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingCardId(null);
+                            setDragOverCardId(null);
+                          }}
+                          title="Drag to reorder"
+                          aria-label={`Drag card ${index + 1} to reorder`}
+                          style={{ ...backButton, display: "flex", alignItems: "center", padding: "6px 7px", cursor: reorderingCards ? "wait" : "grab" }}
+                        >
+                          <GripVertical size={18} aria-hidden="true" />
+                        </button>
                       </div>
-                    ) : (
-                      <div style={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr) minmax(0, 1fr) auto", gap: 10, alignItems: "start" }}>
-                        <strong style={{ color: "var(--text-tertiary)" }}>{index + 1}.</strong>
-                        <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{card.front}</div>
-                        <div style={{ color: "var(--text-secondary)", fontSize: 14, overflowWrap: "anywhere" }}>{card.back}</div>
-                        <div onClick={(event) => event.stopPropagation()} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          {card.cardStatus !== "APPROVED" && <button onClick={() => startEditingCard(card)} style={backButton} aria-label={`Edit card ${index + 1}`}>Edit</button>}
-                          <button
-                            type="button"
-                            draggable={!reorderingCards}
-                            onDragStart={(event) => {
-                              event.dataTransfer.effectAllowed = "move";
-                              event.dataTransfer.setData("text/plain", card.id);
-                              setDraggingCardId(card.id);
-                            }}
-                            onDragEnd={() => {
-                              setDraggingCardId(null);
-                              setDragOverCardId(null);
-                            }}
-                            title="Drag to reorder"
-                            aria-label={`Drag card ${index + 1} to reorder`}
-                            style={{ ...backButton, display: "flex", alignItems: "center", padding: "6px 7px", cursor: reorderingCards ? "wait" : "grab" }}
-                          >
-                            <GripVertical size={18} aria-hidden="true" />
-                          </button>
+                      {(card.explanation || card.reference || card.memoryBehaviorTag || card.tags?.length > 0) && (
+                        <div style={{ gridColumn: "2 / 4", color: "var(--text-tertiary)", fontSize: 13 }}>
+                          {card.explanation && <div>{card.explanation}</div>}
+                          {card.reference && <div><b>Reference:</b> {card.reference}</div>}
+                          {getMemoryBehaviorTag(card.memoryBehaviorTag) && (
+                            <div>
+                              <b>Memory-Behavior:</b>{" "}
+                              <strong>{getMemoryBehaviorTag(card.memoryBehaviorTag)?.label}</strong>
+                              {` — ${getMemoryBehaviorTag(card.memoryBehaviorTag)?.description}`}
+                            </div>
+                          )}
+                          {card.tags?.length > 0 && <div><b>Tags:</b> {card.tags.map((tag: { name: string }) => tag.name).join(", ")}</div>}
                         </div>
-                        {(card.explanation || card.reference || card.memoryBehaviorTag || card.tags?.length > 0) && (
-                          <div style={{ gridColumn: "2 / 4", color: "var(--text-tertiary)", fontSize: 13 }}>
-                            {card.explanation && <div>{card.explanation}</div>}
-                            {card.reference && <div><b>Reference:</b> {card.reference}</div>}
-                            {getMemoryBehaviorTag(card.memoryBehaviorTag) && (
-                              <div>
-                                <b>Memory-Behavior:</b>{" "}
-                                <strong>{getMemoryBehaviorTag(card.memoryBehaviorTag)?.label}</strong>
-                                {` — ${getMemoryBehaviorTag(card.memoryBehaviorTag)?.description}`}
-                              </div>
-                            )}
-                            {card.tags?.length > 0 && <div><b>Tags:</b> {card.tags.map((tag: { name: string }) => tag.name).join(", ")}</div>}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </article>
                 ))}
                 </div>
               )}
             </details>
           )}
-          <section className="card create-card-panel">
-          {writingWarnings.length > 0 && (
+          <section
+            ref={builderPanelRef}
+            className="card create-card-panel"
+            style={builderVisualVars}
+            onKeyDown={(event) => {
+              if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && deckId && !savingCard && !loadingExistingCards) {
+                event.preventDefault();
+                void createCard();
+              }
+            }}
+          >
+          {editingCardId && (
+            <div
+              data-testid="editing-card-banner"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 14,
+                padding: "10px 14px",
+                borderRadius: 10,
+                border: "1px solid var(--accent)",
+                background: "var(--accent-subtle)",
+              }}
+            >
+              <strong style={{ fontSize: 13.5, color: "var(--accent-hover)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {(() => {
+                  const activeCard = existingCards.find((c) => c.id === editingCardId);
+                  const rawLabel = (activeCard?.front || activeCard?.clozeText || activeCard?.caseStem || "").trim();
+                  if (!rawLabel) return "Editing card";
+                  const shortLabel = rawLabel.length > 90 ? `${rawLabel.slice(0, 87)}…` : rawLabel;
+                  return `Editing: “${shortLabel}”`;
+                })()}
+              </strong>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                <button type="button" onClick={cancelEditingCard} disabled={savingCard} style={{ ...backButton, padding: "5px 10px", fontSize: 12 }}>
+                  Cancel edit
+                </button>
+                <button
+                  type="button"
+                  onClick={createCard}
+                  disabled={!deckId || savingCard || loadingExistingCards}
+                  style={{
+                    background: "var(--accent)",
+                    color: "#fff",
+                    border: "none",
+                    borderRadius: 8,
+                    padding: "5px 12px",
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {savingCard ? "Saving..." : "Save changes"}
+                </button>
+              </div>
+            </div>
+          )}
+          {showSopOnSubmit && sopIssues.length > 0 && (
             <div className="create-card-warning">
-              <strong>Writing check</strong>
-              <ul style={{ margin: "6px 0 0 18px" }}>{[...new Set(writingWarnings)].map((warning) => <li key={warning}>{warning}</li>)}</ul>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+                <strong>SOP check ({sopEnforcement.mode === "warn" ? "warnings" : "required"})</strong>
+                <button type="button" className="create-card-inline-tool" onClick={runAutoCorrectAll}>
+                  Auto-fix formatting
+                </button>
+              </div>
+              <ul style={{ margin: "6px 0 0 18px" }}>
+                {sopIssues.map((issue, idx) => (
+                  <li key={`${issue.field}-${idx}`}>
+                    <strong style={{ textTransform: "capitalize" }}>{issue.field}:</strong> {issue.message}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           <div className="card-builder-layout">
@@ -1186,35 +1478,128 @@ export function CreateContentPage() {
           <div className="create-card-type">
             <div className="form-group create-card-field">
               <label>Card type</label>
-              <select className="create-card-input" value={cardType} onChange={(event) => setCardType(event.target.value as CardType)} disabled={!deckId}>
-                {CARD_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
+              <div className="card-type-pills" role="radiogroup" aria-label="Card type">
+                {enabledCardTypeOptions.map((option) => {
+                  const Icon = option.value === "cloze" ? Braces
+                    : option.value === "image" ? ImageIcon
+                    : option.value === "flowchart" ? GitFork
+                    : option.value === "table" ? Table2
+                    : option.value === "case_stem" ? FileText
+                    : MessageSquare;
+                  const active = cardType === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`card-type-pill${active ? " is-active" : ""}`}
+                      onClick={() => setCardType(option.value as CardType)}
+                      disabled={!deckId}
+                    >
+                      <Icon size={14} aria-hidden="true" />
+                      <span>{option.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
           {cardType === "basic" && (
-            <div className="form-group create-card-field"><label>Question *</label><textarea className="create-card-input create-card-textarea" value={front} maxLength={sopSettings.questionMaxChars} onChange={(e) => setFront(e.target.value)} disabled={!deckId} placeholder="Ask one clear, single-concept question" /></div>
+            <div className="form-group create-card-field">
+              <label>Question *</label>
+              <div className="create-card-field-stack">
+                <textarea className="create-card-input create-card-textarea create-card-q-text" value={front} maxLength={sopSettings.questionMaxChars} onChange={(e) => handleSopTextChange("front", front, e.target.value, setFront)} onBlur={() => runAutoCorrectOnField("front", front, setFront, true)} onPaste={(e) => handleNormalizedPaste(e, front, setFront, sopSettings.questionMaxChars)} disabled={!deckId} placeholder="Ask one clear, single-concept question" />
+                <div className="create-card-field-meta">
+                  <span className={`create-card-char-count${front.length >= sopSettings.questionMaxChars ? " is-limit" : ""}`}>{front.length}/{sopSettings.questionMaxChars}</span>
+                </div>
+                {renderFieldIssues("question")}
+                {(() => {
+                  if (!builderConfig.enableDuplicateWarning) return null;
+                  const matches = findSimilarQuestions(front, [
+                    ...existingCards.map((c) => ({ id: c.id, front: c.front, deckTitle: "Current deck" })),
+                    ...scopeQuestions.filter((q) => !existingCards.some((c) => c.id === q.id)),
+                  ], editingCardId);
+                  if (matches.length === 0) return null;
+                  return (
+                    <div className="duplicate-warning-box" role="status" data-testid="duplicate-question-warning">
+                      <strong>Similar card{matches.length > 1 ? "s" : ""} found in this topic:</strong>
+                      <ul>
+                        {matches.map((match) => (
+                          <li key={match.id}>
+                            <span>“{match.front}”</span>
+                            {match.deckTitle && <small> ({match.deckTitle})</small>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
           )}
           {cardType === "cloze" && (
-            <div className="form-group create-card-field"><label>Cloze text * <span className="create-card-hint">(put the hidden answer in [square brackets])</span></label><textarea className="create-card-input create-card-textarea" value={clozeText} maxLength={sopSettings.questionMaxChars} onChange={(e) => setClozeText(e.target.value)} disabled={!deckId} placeholder="Red blood cells carry [oxygen]." />
-              {clozeText.trim() && typeof parsedCloze === "object" && <div className="create-card-hint create-card-preview">Preview: {previewCloze(clozeText)}</div>}
+            <div className="form-group create-card-field">
+              <label>Cloze text * <span className="create-card-hint">(put hidden answer in [brackets])</span></label>
+              <div className="create-card-field-stack">
+                <textarea ref={clozeInputRef} className="create-card-input create-card-textarea create-card-q-text" value={clozeText} maxLength={sopSettings.questionMaxChars} onChange={(e) => handleSopTextChange("clozeText", clozeText, e.target.value, setClozeText)} onBlur={() => runAutoCorrectOnField("clozeText", clozeText, setClozeText, true)} onPaste={(e) => handleNormalizedPaste(e, clozeText, setClozeText, sopSettings.questionMaxChars)} disabled={!deckId} placeholder="Red blood cells carry [oxygen]." />
+                <div className="create-card-field-meta">
+                  <button type="button" className="create-card-inline-tool" onClick={wrapClozeSelection} disabled={!deckId}>+ [blank]</button>
+                  <span className={`create-card-char-count${clozeText.length >= sopSettings.questionMaxChars ? " is-limit" : ""}`}>{clozeText.length}/{sopSettings.questionMaxChars}</span>
+                </div>
+                {renderFieldIssues("question")}
+                {clozeText.trim() && typeof parsedCloze === "object" && <div className="create-card-hint create-card-preview">Preview: {previewCloze(clozeText)}</div>}
+              </div>
             </div>
           )}
           {cardType === "image" && (
             <>
-              <div className="form-group create-card-field">
+              <div className="form-group create-card-field create-card-rich-field">
                 <label htmlFor="card-image">Card image *</label>
-                <input id="card-image" className="create-card-input" type="file" accept="image/jpeg,image/png,image/gif,image/webp" disabled={!deckId} onChange={(event) => chooseImage(event.currentTarget.files?.[0] ?? null)} />
-                {imagePreviewUrl && <img className="rich-card-image-preview" src={imagePreviewUrl} alt="Selected card preview" />}
+                <input
+                  id="card-image"
+                  className="create-card-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  disabled={!deckId}
+                  onChange={(event) => {
+                    chooseImage(event.currentTarget.files?.[0] ?? null);
+                    setImageOcclusions([]);
+                  }}
+                />
+                {imagePreviewUrl && (
+                  <div className="unified-media-frame" data-testid="unified-media-frame">
+                    {builderConfig.enableImageOcclusion ? (
+                      <ImageOcclusionEditor
+                        imageUrl={imagePreviewUrl}
+                        occlusions={imageOcclusions}
+                        onChange={setImageOcclusions}
+                        disabled={!deckId}
+                      />
+                    ) : (
+                      <img className="rich-card-image-preview" src={imagePreviewUrl} alt="Selected card preview" />
+                    )}
+                  </div>
+                )}
+                {renderFieldIssues("media")}
               </div>
-              <div className="form-group create-card-field"><label>Question *</label><textarea className="create-card-input create-card-textarea" value={front} maxLength={sopSettings.questionMaxChars} onChange={(e) => setFront(e.target.value)} disabled={!deckId} placeholder="Ask one clear question about the image" /></div>
+              <div className="form-group create-card-field">
+                <label>Question *</label>
+                <div className="create-card-field-stack">
+                  <textarea className="create-card-input create-card-textarea create-card-q-text" value={front} maxLength={sopSettings.questionMaxChars} onChange={(e) => handleSopTextChange("front", front, e.target.value, setFront)} onBlur={() => runAutoCorrectOnField("front", front, setFront, true)} onPaste={(e) => handleNormalizedPaste(e, front, setFront, sopSettings.questionMaxChars)} disabled={!deckId} placeholder="Ask one clear question about the image" />
+                  {renderFieldIssues("question")}
+                </div>
+              </div>
             </>
           )}
           {cardType === "flowchart" && (
             <>
               <div className="form-group create-card-field"><label className="create-card-optional-label">Question or prompt <span className="create-card-hint create-card-optional-hint">(optional)</span></label><textarea className="create-card-input create-card-explanation" value={front} onChange={(event) => setFront(event.target.value)} disabled={!deckId} placeholder="Optional context for this flowchart" /></div>
-              <div className="form-group create-card-field">
+              <div className="form-group create-card-field create-card-rich-field">
                 <label>Flowchart *</label>
-                <FlowchartEditor value={flowchartData} onChange={setFlowchartData} disabled={!deckId} />
+                <div className="unified-media-frame" data-testid="unified-media-frame">
+                  <FlowchartEditor value={flowchartData} onChange={setFlowchartData} disabled={!deckId} />
+                </div>
               </div>
               <div className="form-group create-card-field"><label className="create-card-optional-label">Answer note <span className="create-card-hint create-card-optional-hint">(optional)</span></label><textarea className="create-card-input create-card-explanation" value={back} onChange={(event) => setBack(event.target.value)} disabled={!deckId} placeholder="Optional explanation shown after revealing the hidden details" /></div>
             </>
@@ -1222,11 +1607,13 @@ export function CreateContentPage() {
           {cardType === "table" && (
             <>
               <div className="form-group create-card-field"><label className="create-card-optional-label">Question or prompt <span className="create-card-hint create-card-optional-hint">(optional)</span></label><textarea className="create-card-input create-card-explanation" value={front} onChange={(event) => setFront(event.target.value)} disabled={!deckId} placeholder="Optional question about the table" /></div>
-              <div className="form-group create-card-field">
-                <label>Table *</label>
-                <div className="rich-card-mode-switch" role="group" aria-label="Table creation method">
-                  <button type="button" className={tableInputMode === "manual" ? "selected" : ""} onClick={() => { setTableInputMode("manual"); setTableData((data) => ({ ...data, source: "manual" })); }} disabled={!deckId}>Build table</button>
-                  <button type="button" className={tableInputMode === "ocr" ? "selected" : ""} onClick={() => setTableInputMode("ocr")} disabled={!deckId}>Import from image</button>
+              <div className="form-group create-card-field create-card-rich-field">
+                <div className="table-field-header">
+                  <label>Table *</label>
+                  <div className="rich-card-mode-switch" role="group" aria-label="Table creation method">
+                    <button type="button" className={tableInputMode === "manual" ? "selected" : ""} onClick={() => { setTableInputMode("manual"); setTableData((data) => ({ ...data, source: "manual" })); }} disabled={!deckId}>Build table</button>
+                    <button type="button" className={tableInputMode === "ocr" ? "selected" : ""} onClick={() => setTableInputMode("ocr")} disabled={!deckId}>Import from image</button>
+                  </div>
                 </div>
                 {tableInputMode === "ocr" && (
                   <div className="table-ocr-upload">
@@ -1235,7 +1622,9 @@ export function CreateContentPage() {
                     {tableOcrProgress !== null && <span>Reading table on this device… {tableOcrProgress}%</span>}
                   </div>
                 )}
-                <TableEditor value={tableData} onChange={setTableData} disabled={!deckId} />
+                <div className="unified-media-frame" data-testid="unified-media-frame">
+                  <TableEditor value={tableData} onChange={setTableData} normalizePastedText={visualStyle.normalizePastedText} disabled={!deckId} />
+                </div>
               </div>
               <div className="form-group create-card-field"><label className="create-card-optional-label">Answer note <span className="create-card-hint create-card-optional-hint">(optional)</span></label><textarea className="create-card-input create-card-explanation" value={back} onChange={(event) => setBack(event.target.value)} disabled={!deckId} placeholder="Optional key fact shown after revealing the table" /></div>
             </>
@@ -1247,12 +1636,65 @@ export function CreateContentPage() {
             </>
           )}
           {["basic", "image", "case_stem"].includes(cardType) ? (
-            <div className="form-group create-card-field"><label>Answer *</label><textarea className="create-card-input create-card-textarea" value={back} maxLength={sopSettings.answerMaxChars} onChange={(e) => setBack(e.target.value)} disabled={!deckId} placeholder="Provide a complete but concise answer" /></div>
+            <div className="form-group create-card-field">
+              <label>Answer *</label>
+              <div className="create-card-field-stack">
+                <textarea className="create-card-input create-card-textarea create-card-a-text" value={back} maxLength={sopSettings.answerMaxChars} onChange={(e) => handleSopTextChange("back", back, e.target.value, setBack)} onBlur={() => runAutoCorrectOnField("back", back, setBack, false)} onPaste={(e) => handleNormalizedPaste(e, back, setBack, sopSettings.answerMaxChars)} disabled={!deckId} placeholder="Provide a complete but concise answer" />
+                <div className="create-card-field-meta">
+                  <span className={`create-card-char-count${back.length >= sopSettings.answerMaxChars ? " is-limit" : ""}`}>{back.length}/{sopSettings.answerMaxChars}</span>
+                </div>
+                {renderFieldIssues("answer")}
+              </div>
+            </div>
           ) : cardType === "cloze" ? (
             <div className="form-group create-card-field"><label>Answer (from brackets)</label><input className="create-card-input" value={clozeAnswer} readOnly disabled={!deckId || !clozeAnswer} placeholder="The bracketed text becomes the answer" /></div>
           ) : null}
-          <div className="form-group create-card-field create-card-metadata-field"><label className="create-card-optional-label">Explanation <span className="create-card-hint create-card-optional-hint">(optional)</span></label><textarea className="create-card-input create-card-explanation" value={explanation} maxLength={sopSettings.explanationMaxChars} onChange={(e) => setExplanation(e.target.value)} disabled={!deckId} placeholder="Add context that helps explain why the answer is correct" /></div>
-          <div className="form-group create-card-field create-card-metadata-field"><label htmlFor="card-reference" className="create-card-optional-label">Reference <span className="create-card-hint create-card-optional-hint">(optional)</span></label><input id="card-reference" className="create-card-input" value={reference} maxLength={2000} onChange={(e) => setReference(e.target.value)} disabled={!deckId} placeholder="URL, textbook, or citation" /></div>
+          <div className="form-group create-card-field create-card-metadata-field">
+            <label className="create-card-optional-label">Explanation <span className="create-card-hint create-card-optional-hint">(optional)</span></label>
+            <div className="create-card-field-stack">
+              <textarea className="create-card-input create-card-explanation create-card-exp-text" value={explanation} maxLength={sopSettings.explanationMaxChars} onChange={(e) => handleSopTextChange("explanation", explanation, e.target.value, setExplanation)} onBlur={() => runAutoCorrectOnField("explanation", explanation, setExplanation, true)} onPaste={(e) => handleNormalizedPaste(e, explanation, setExplanation, sopSettings.explanationMaxChars)} disabled={!deckId} placeholder="Add context that helps explain why the answer is correct" />
+              {explanation.length > 0 && (
+                <div className="create-card-field-meta">
+                  <span className={`create-card-char-count${explanation.length >= sopSettings.explanationMaxChars ? " is-limit" : ""}`}>{explanation.length}/{sopSettings.explanationMaxChars}</span>
+                </div>
+              )}
+              {renderFieldIssues("explanation")}
+            </div>
+          </div>
+          <div className="form-group create-card-field create-card-metadata-field">
+            <label htmlFor="card-reference" className="create-card-optional-label">Reference <span className="create-card-hint create-card-optional-hint">(optional)</span></label>
+            <div className="create-card-field-stack">
+              <input id="card-reference" className="create-card-input" value={reference} maxLength={2000} onChange={(e) => setReference(e.target.value)} disabled={!deckId} placeholder="URL, textbook, or citation" />
+              {renderFieldIssues("reference")}
+            </div>
+          </div>
+          <div className="form-group create-card-field create-card-metadata-field">
+            <label>PYT</label>
+            <PyqSelector
+              idPrefix="create"
+              isPyq={isPyq}
+              pyqExam={pyqExam}
+              pyqOtherExam={pyqOtherExam}
+              pyqMonth={pyqMonth}
+              pyqYear={pyqYear}
+              onTogglePyq={(next) => {
+                setIsPyq(next);
+                if (!next) {
+                  setPyqExam("");
+                  setPyqOtherExam("");
+                  setPyqMonth("");
+                  setPyqYear("");
+                }
+              }}
+              onExamChange={setPyqExam}
+              onOtherExamChange={setPyqOtherExam}
+              onMonthChange={setPyqMonth}
+              onYearChange={setPyqYear}
+              examOptions={builderConfig.pyqExams}
+              minYear={builderConfig.pyqMinYear}
+              disabled={!deckId}
+            />
+          </div>
           <div className="create-card-note">
             <div className="form-group create-card-field"><label htmlFor="creator-note">Internal note</label><textarea id="creator-note" className="create-card-input create-card-explanation" value={personalNote} onChange={(e) => setPersonalNote(e.target.value)} disabled={!deckId} placeholder="Add an internal note" /></div>
           </div>
@@ -1263,29 +1705,170 @@ export function CreateContentPage() {
                 <h3>Classification</h3>
               </div>
           <div className="create-card-taxonomy-grid">
-            <div className="form-group create-card-field"><label>Category</label><select className="create-card-input" value={category} onChange={(e) => setCategory(e.target.value)} disabled={!deckId}><option value="factual">Factual</option><option value="conceptual">Conceptual</option></select></div>
-            <div className="form-group create-card-field"><label>Difficulty</label><select className="create-card-input" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} disabled={!deckId}>{[0,1,2,3,4].map((n) => <option key={n} value={n}>{n}</option>)}</select></div>
+            <div className="form-group create-card-field">
+              <label id="cognitive-tag-label">Cognitive Tag</label>
+              <CognitiveTagDropdown
+                value={category}
+                onChange={(nextTag) => {
+                  setCategory(nextTag);
+                  setForgetabilityProbability(String(getAutoForgetabilityProbability(nextTag, memoryBehaviorTag, builderConfig)));
+                }}
+                options={builderConfig.cognitiveTags}
+                labelId="cognitive-tag-label"
+                disabled={!deckId}
+              />
+            </div>
             <div className="form-group create-card-field">
               <label id="memory-behavior-tags-label">Memory-Behavior Tags</label>
               <MemoryBehaviorTagDropdown
                 value={memoryBehaviorTag}
-                onChange={setMemoryBehaviorTag}
+                onChange={(nextTag) => {
+                  setMemoryBehaviorTag(nextTag);
+                  setForgetabilityProbability(String(getAutoForgetabilityProbability(category, nextTag, builderConfig)));
+                }}
+                options={builderConfig.memoryBehaviorTags}
                 labelId="memory-behavior-tags-label"
                 disabled={!deckId}
               />
             </div>
-            <div className="form-group create-card-field"><label htmlFor="difficulty-tags">Difficulty Tags</label><select id="difficulty-tags" className="create-card-input" defaultValue="" disabled={!deckId}><option value="">Options will be added later</option></select></div>
-            <div className="form-group create-card-field"><label htmlFor="card-function-tags">Card Function Tags</label><select id="card-function-tags" className="create-card-input" defaultValue="" disabled={!deckId}><option value="">Options will be added later</option></select></div>
-            <div className="form-group create-card-field"><label htmlFor="exam-relevance-tag">Exam Relevance Tag</label><select id="exam-relevance-tag" className="create-card-input" defaultValue="" disabled={!deckId}><option value="">Options will be added later</option></select></div>
+            <div className="form-group create-card-field">
+              <label>Forgetability Probability <span className="create-card-hint">(auto)</span></label>
+              <div className="difficulty-pills" role="radiogroup" aria-label="Forgetability Probability">
+                {[0, 1, 2, 3, 4].map((n) => {
+                  const active = forgetabilityProbability === String(n);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`difficulty-pill${active ? " is-active" : ""}`}
+                      onClick={() => setForgetabilityProbability(String(n))}
+                      disabled={!deckId}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="form-group create-card-field">
+              <label id="difficulty-tags-label">Difficulty Tags</label>
+              <DifficultyTagDropdown
+                value={difficultyTag}
+                onChange={(nextTag) => {
+                  setDifficultyTag(nextTag);
+                  setDifficulty(String(getAutoDifficultyLevel(nextTag, challengeTag, builderConfig)));
+                }}
+                options={builderConfig.difficultyTags}
+                labelId="difficulty-tags-label"
+                disabled={!deckId}
+              />
+            </div>
+            <div className="form-group create-card-field">
+              <label id="challenge-tags-label">Challenge Tags</label>
+              <ChallengeTagDropdown
+                value={challengeTag}
+                onChange={(nextTag) => {
+                  setChallengeTag(nextTag);
+                  setDifficulty(String(getAutoDifficultyLevel(difficultyTag, nextTag, builderConfig)));
+                }}
+                options={builderConfig.challengeTags}
+                labelId="challenge-tags-label"
+                disabled={!deckId}
+              />
+            </div>
+            <div className="form-group create-card-field">
+              <label>Difficulty <span className="create-card-hint">(auto)</span></label>
+              <div className="difficulty-pills" role="radiogroup" aria-label="Difficulty">
+                {[0, 1, 2, 3, 4].map((n) => {
+                  const active = difficulty === String(n);
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`difficulty-pill${active ? " is-active" : ""}`}
+                      onClick={() => setDifficulty(String(n))}
+                      disabled={!deckId}
+                    >
+                      {n}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="form-group create-card-field is-stacked">
+              <div className="exam-relevance-header">
+                <label id="exam-relevance-tags-label">Exam Relevance Tags</label>
+                <span className="create-card-hint">Select all that apply</span>
+              </div>
+              <ExamRelevanceTagChecklist
+                value={examRelevanceTags}
+                onChange={setExamRelevanceTags}
+                options={builderConfig.examRelevanceTags}
+                labelId="exam-relevance-tags-label"
+                disabled={!deckId}
+              />
+            </div>
+            <RepeatProbabilityPreview
+              breakdown={calculateRepeatProbability({
+                isPyq,
+                pyqExam: pyqExam || null,
+                pyqOtherExam: pyqOtherExam || null,
+                pyqMonth: pyqMonth || null,
+                pyqYear: pyqYear ? Number(pyqYear) : null,
+                examRelevanceTags,
+                category,
+                challengeTag: challengeTag || null,
+                difficultyTag: difficultyTag || null,
+                scopePyqCards: [...existingCards, ...crossDeckPyqCards],
+                builderConfig,
+              })}
+            />
           </div>
             </aside>
           </div>
           <div className="create-card-footer">
-            <span>* Required</span>
+            <div className="create-card-footer-left">
+              <span>* Required</span>
+              {!editingCardId && (
+                <label className="create-card-keep-tags">
+                  <input
+                    type="checkbox"
+                    checked={keepClassificationOnAdd}
+                    onChange={(e) => setKeepClassificationOnAdd(e.target.checked)}
+                    disabled={!deckId}
+                  />
+                  <span>Keep tags for next card</span>
+                </label>
+              )}
+              {autoCorrectNotice && (
+                <span style={{ fontSize: 12, color: "var(--accent)" }} data-testid="sop-autocorrect-notice">{autoCorrectNotice}</span>
+              )}
+              {showSopOnSubmit && sopIssues.length > 0 && (
+                <span
+                  style={{ fontSize: 12, fontWeight: 600, color: blockingSopErrors.length > 0 ? "var(--red, #dc2626)" : "#b45309" }}
+                  data-testid="sop-issue-summary"
+                >
+                  {sopIssues.length} SOP {sopIssues.length === 1 ? "issue" : "issues"} ({sopEnforcement.mode === "warn" ? "warning" : "required"})
+                </span>
+              )}
+            </div>
             <div className="create-card-footer-actions">
+              {editingCardId && (
+                <button type="button" className="card-preview-open" onClick={cancelEditingCard} disabled={savingCard}>Cancel edit</button>
+              )}
+              <button type="button" className="card-preview-open" onClick={runAutoCorrectAll} disabled={!deckId} data-testid="sop-autofix-btn">Auto-fix SOP</button>
               <button type="button" className="card-preview-open" onClick={() => setCardPreviewOpen(true)} disabled={!deckId}>Preview</button>
               <button className="create-card-submit" onClick={createCard} disabled={!deckId || savingCard || loadingExistingCards}>
-                {loadingExistingCards ? "Loading cards..." : savingCard ? "Adding card..." : "Add card"}
+                {loadingExistingCards
+                  ? "Loading cards..."
+                  : savingCard
+                    ? (editingCardId ? "Saving..." : "Adding card...")
+                    : (editingCardId ? "Save changes" : "Add card")}
+                {!loadingExistingCards && !savingCard && <span className="create-card-shortcut">⌘⏎</span>}
               </button>
             </div>
           </div>
@@ -1300,8 +1883,11 @@ export function CreateContentPage() {
           clozeText={clozeText}
           caseStem={caseStem}
           imageUrl={imagePreviewUrl}
+          imageOcclusions={imageOcclusions}
+          defaultImageRevealMode={cardTypeRules.imageDefaultRevealMode}
           flowchart={flowchartData}
           table={tableData}
+          visualStyle={visualStyle}
           onClose={() => setCardPreviewOpen(false)}
         />
       )}

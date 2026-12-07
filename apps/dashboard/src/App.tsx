@@ -2,6 +2,9 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useState, useEffect, type ReactNode } from "react";
 import { getToken, getRole, setRole, fetchMe } from "./api";
 import { Layout } from "./components/Layout";
+import { EducatorWorkspaceProvider } from "./context/EducatorWorkspaceContext";
+import { EducatorsPage } from "./pages/EducatorsPage";
+import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 import { LoginPage } from "./pages/LoginPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { WeaknessHeatmapPage } from "./pages/WeaknessHeatmapPage";
@@ -15,7 +18,6 @@ import { EngagementPage } from "./pages/EngagementPage";
 import { ContentDecksPage } from "./pages/ContentDecksPage";
 import { CreatorsPage } from "./pages/CreatorsPage";
 import { TaxonomyPage } from "./pages/TaxonomyPage";
-import { ContentStatsPage } from "./pages/ContentStatsPage";
 import { TeamPermissionsPage } from "./pages/TeamPermissionsPage";
 import { CreateContentPage } from "./pages/CreateContentPage";
 import { SopManagementPage } from "./pages/SopManagementPage";
@@ -27,6 +29,7 @@ import { EmployeeProfilePage } from "./pages/EmployeeProfilePage";
 const ANALYTICS_ROLES = ["CONTENT_LEAD", "ADMIN"];
 const CONTENT_ROLES   = ["CREATOR", "CONTENT_LEAD", "ADMIN"];
 const REVIEWER_ROLES  = ["CONTENT_LEAD", "ADMIN"];
+const EDUCATOR_QUEUE_ROLES = ["EDUCATOR", "CONTENT_LEAD", "ADMIN"];
 const ADMIN_ROLES     = ["ADMIN"];
 
 export function App() {
@@ -79,13 +82,16 @@ export function App() {
 
   return (
     <BrowserRouter>
+      <EducatorWorkspaceProvider isLoggedIn={isLoggedIn}>
       <Layout onLogout={handleLogout} userRole={userRole}>
         <Routes>
           {/* Analytics — CONTENT_LEAD and ADMIN only */}
           <Route path="/" element={
             userRole === "CREATOR"
               ? <Navigate to="/content/decks" replace />
-              : <RequireRole allowed={ANALYTICS_ROLES}><OverviewPage /></RequireRole>
+              : userRole === "EDUCATOR"
+                ? <Navigate to="/content/queue" replace />
+                : <RequireRole allowed={ANALYTICS_ROLES}><OverviewPage /></RequireRole>
           } />
           <Route path="/weakness"       element={<RequireRole allowed={ANALYTICS_ROLES}><WeaknessHeatmapPage /></RequireRole>} />
           <Route path="/forgettability" element={<RequireRole allowed={ANALYTICS_ROLES}><ForgettabilityPage /></RequireRole>} />
@@ -97,8 +103,14 @@ export function App() {
           <Route path="/engagement"     element={<RequireRole allowed={ANALYTICS_ROLES}><EngagementPage /></RequireRole>} />
 
           {/* Content Ops — CREATOR and above */}
+          <Route path="/content/educators" element={
+            <RequireRole allowed={REVIEWER_ROLES}><EducatorsPage /></RequireRole>
+          } />
           <Route path="/content/decks" element={
             <RequireRole allowed={CONTENT_ROLES}><ContentDecksPage /></RequireRole>
+          } />
+          <Route path="/content/queue" element={
+            <RequireRole allowed={EDUCATOR_QUEUE_ROLES}><ReviewQueuePage /></RequireRole>
           } />
           <Route path="/content/create" element={
             <RequireRole allowed={["CONTENT_LEAD", "ADMIN"]}><CreateContentPage /></RequireRole>
@@ -114,9 +126,7 @@ export function App() {
           <Route path="/content/taxonomy" element={
             <RequireRole allowed={REVIEWER_ROLES}><TaxonomyPage /></RequireRole>
           } />
-          <Route path="/content/stats" element={
-            <RequireRole allowed={CONTENT_ROLES}><ContentStatsPage /></RequireRole>
-          } />
+          <Route path="/content/stats" element={<Navigate to="/content/decks" replace />} />
 
           {/* Team role and permission management */}
           <Route path="/admin/users" element={
@@ -139,6 +149,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Layout>
+      </EducatorWorkspaceProvider>
     </BrowserRouter>
   );
 }
