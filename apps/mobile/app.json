@@ -22,7 +22,7 @@
     ],
     "main": "index.js",
     "extra": {
-      "APP_BASE_URL": "http://10.0.0.11:4000",
+      "APP_BASE_URL": "http://localhost:4000",
       "eas": {
         "projectId": "05e6530e-3fbd-4832-b578-d4996d1f5e17"
       }

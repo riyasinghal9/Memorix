@@ -146,20 +146,26 @@ export function sm5Init(config: Sm5Config = {}): Sm5State {
 // 6. Better initial scheduling
 // ============================================================================
 
+export type ReviewContext = {
+  elapsedDays?: number;
+  responseTimeMs?: number | null;
+};
+
 export type EnhancedState = {
   easeFactor: number;
   intervalDays: number;
   repetitions: number;
-  difficulty: number; // 0.0 (easy) to 1.0 (hard), auto-adjusted
+  difficulty: number; // 0.1 (easy) to 0.9 (hard), seeded from Card Builder metadata
   lapseCount: number;
   consecutiveCorrect: number;
   totalReviews: number;
   lastGrade: number | null;
 
-  // New fields
+  // Dynamic retention & exam fields
   recallProbability: number; // Probability of recalling the card (0.0 to 1.0)
   forgettingFrequency: number; // Count of forgetting occurrences
   examRepeatProbability: number; // Probability of repeating for exams (0.0 to 1.0)
+  nextDueMinutes?: number; // Optional sub-day step (e.g. 10 min on Again)
 };
 
 export type EnhancedConfig = {
@@ -306,10 +312,11 @@ function updateEaseFactor(
 export function enhancedSm5Next(
   state: EnhancedState,
   grade: Grade,
-  config: EnhancedConfig = {}
+  config: EnhancedConfig = {},
+  context: ReviewContext = {}
 ): EnhancedState {
   const cfg = { ...DEFAULT_ENHANCED_CONFIG, ...config };
-  
+
   let {
     easeFactor,
     intervalDays,
@@ -319,92 +326,106 @@ export function enhancedSm5Next(
     consecutiveCorrect,
     totalReviews,
   } = state;
-  
+
   totalReviews += 1;
-  
-  // Handle "Again" (grade 1) - lapse/forgetting
+
+  const elapsedDays = Math.max(0, context.elapsedDays ?? 0);
+  const currentStability = repetitions === 0 ? 0 : Math.max(1, intervalDays);
+  const retrievability =
+    repetitions === 0 || currentStability <= 0
+      ? 0
+      : Math.pow(0.9, elapsedDays / currentStability);
+
+  // Response-time fluency multiplier
+  const rt = context.responseTimeMs;
+  let fluencyMult = 1.0;
+  if (rt != null && rt > 0) {
+    if (grade >= 4 && rt < 6000) {
+      fluencyMult = 1.15;
+    } else if (grade >= 3 && rt > 20000) {
+      fluencyMult = 0.85;
+    }
+  }
+
+  // Handle "Again" (grade 1) -> same-session re-learning in 10 minutes
   if (grade === 1) {
     lapseCount += 1;
     consecutiveCorrect = 0;
-    
-    // Graduated recovery: don't hard reset, use lapse penalty
-    // More lapses = longer recovery time
-    const recoveryMultiplier = Math.pow(cfg.lapsePenalty, lapseCount);
-    intervalDays = Math.max(
-      cfg.minInterval,
-      Math.round(state.intervalDays * recoveryMultiplier)
-    );
-    
-    // Reset repetitions only if multiple lapses
-    if (lapseCount >= 3) {
-      repetitions = 0;
-      intervalDays = cfg.minInterval;
-    } else {
-      repetitions = Math.max(0, repetitions - 1);
-    }
-    
-    // Update difficulty and ease factor
+    repetitions = 0;
+
     difficulty = updateDifficulty(difficulty, grade, lapseCount, cfg);
     easeFactor = updateEaseFactor(easeFactor, grade, difficulty, cfg);
-    
-    // Calculate recall probability using proper formula
-    const recallProbability = calculateRecallProbability(
-      grade, difficulty, consecutiveCorrect, totalReviews, lapseCount
-    );
 
-    // Calculate exam repeat probability using proper formula
-    const examRepeatProbability = calculateExamRepeatProbability(
-      difficulty, lapseCount, totalReviews, consecutiveCorrect
+    const examRepeatProbability = Math.max(
+      state.examRepeatProbability,
+      calculateExamRepeatProbability(difficulty, lapseCount, totalReviews, consecutiveCorrect)
     );
 
     return {
       easeFactor,
-      intervalDays: Math.max(1, intervalDays),
+      intervalDays: 1,
+      nextDueMinutes: 10,
       repetitions,
       difficulty,
       lapseCount,
       consecutiveCorrect,
       totalReviews,
       lastGrade: grade,
-      recallProbability,
+      recallProbability: 0.2,
       forgettingFrequency: lapseCount,
       examRepeatProbability,
     };
   }
 
-  // Successful recall (Hard, Good, or Easy)
+  // Successful recall (Hard=3, Good=4, Easy=5)
+  const prevRepetitions = repetitions;
   if (lapseCount > 0) {
-    // Reset lapse count on successful recall
     lapseCount = Math.max(0, lapseCount - 1);
   }
-  
+
   consecutiveCorrect += 1;
   repetitions += 1;
-  
-  // Update difficulty and ease factor
+
   difficulty = updateDifficulty(difficulty, grade, lapseCount, cfg);
   easeFactor = updateEaseFactor(easeFactor, grade, difficulty, cfg);
-  
-  // Calculate optimal interval
-  intervalDays = calculateOptimalInterval(
-    { ...state, difficulty, easeFactor, repetitions, consecutiveCorrect },
-    grade,
-    cfg
+
+  // Compute next FSRS-style stability (days at 90% retrievability)
+  let nextStability: number;
+  if (prevRepetitions === 0) {
+    if (grade === 3) {
+      nextStability = 1;
+    } else if (grade === 5) {
+      nextStability = Math.max(2, (5.0 - difficulty * 2.0) * fluencyMult);
+    } else {
+      nextStability = Math.max(1, (3.0 - difficulty * 1.5) * fluencyMult);
+    }
+  } else {
+    const gradeFactor = grade === 3 ? 0.8 : grade === 5 ? 1.3 : 1.0;
+    const spacingBonus = 1 + (1 - retrievability) * 1.6;
+    const difficultyFactor = Math.max(0.35, 1.15 - difficulty * 0.75);
+    const growth = Math.max(
+      1.1,
+      (1 + easeFactor * 0.45 * difficultyFactor * spacingBonus) * gradeFactor * fluencyMult
+    );
+    nextStability = Math.min(cfg.maxInterval, Math.max(currentStability + 1, currentStability * growth));
+  }
+
+  const examRepeatProbability = Math.max(
+    state.examRepeatProbability,
+    calculateExamRepeatProbability(difficulty, lapseCount, totalReviews, consecutiveCorrect)
   );
-  
-  // Calculate recall probability using proper formula
+  // Schedule slightly earlier (93% retention) for high-yield / PYQ cards
+  const targetRetention = examRepeatProbability >= 0.7 ? 0.93 : 0.9;
+  const rawInterval = nextStability * (Math.log(targetRetention) / Math.log(0.9));
+  intervalDays = Math.max(1, Math.min(cfg.maxInterval, Math.round(rawInterval)));
+
   const recallProbability = calculateRecallProbability(
     grade, difficulty, consecutiveCorrect, totalReviews, lapseCount
   );
 
-  // Calculate exam repeat probability using proper formula
-  const examRepeatProbability = calculateExamRepeatProbability(
-    difficulty, lapseCount, totalReviews, consecutiveCorrect
-  );
-
   return {
     easeFactor,
-    intervalDays: Math.max(1, intervalDays),
+    intervalDays,
     repetitions,
     difficulty,
     lapseCount,
@@ -501,16 +522,68 @@ function calculateExamRepeatProbability(
   return Math.max(0.0, Math.min(1.0, examProb));
 }
 
+export type CardMetadataHints = {
+  difficultyTag?: string | null;
+  challengeTag?: string | null;
+  memoryBehaviorTag?: string | null;
+  forgetabilityProbability?: number | null;
+  repeatProbability?: number | null;
+  isPyq?: boolean | null;
+};
+
+/**
+ * Derive initial difficulty and exam-repeat probability from Card Builder metadata.
+ */
+export function deriveInitialFromCardMetadata(hints?: CardMetadataHints): {
+  initialDifficulty: number;
+  initialExamRepeatProbability: number;
+} {
+  if (!hints) return { initialDifficulty: 0.3, initialExamRepeatProbability: 0.5 };
+
+  const tag = (hints.difficultyTag || "").toLowerCase();
+  let diff =
+    tag.includes("very_hard") || tag.includes("very hard")
+      ? 0.72
+      : tag.includes("hard")
+        ? 0.55
+        : tag.includes("easy")
+          ? 0.16
+          : 0.3;
+
+  if (typeof hints.forgetabilityProbability === "number" && Number.isFinite(hints.forgetabilityProbability)) {
+    const forgetNorm = Math.max(0, Math.min(1, hints.forgetabilityProbability / 100));
+    diff = diff * 0.55 + forgetNorm * 0.45;
+  }
+
+  const challenge = (hints.challengeTag || "").toLowerCase();
+  const behavior = (hints.memoryBehaviorTag || "").toLowerCase();
+  if (challenge.includes("trap") || challenge.includes("confus") || behavior.includes("volatile") || behavior.includes("rote")) {
+    diff += 0.08;
+  }
+
+  const initialDifficulty = Math.max(0.1, Math.min(0.85, Math.round(diff * 100) / 100));
+
+  let examProb = 0.5;
+  if (typeof hints.repeatProbability === "number" && hints.repeatProbability > 0) {
+    examProb = Math.max(0.1, Math.min(1.0, hints.repeatProbability / 100));
+  } else if (hints.isPyq) {
+    examProb = 0.75;
+  }
+
+  return { initialDifficulty, initialExamRepeatProbability: examProb };
+}
+
 /**
  * Initialize enhanced state for a new card
  */
-export function enhancedSm5Init(config: EnhancedConfig = {}): EnhancedState {
+export function enhancedSm5Init(config: EnhancedConfig = {}, hints?: CardMetadataHints): EnhancedState {
   const cfg = { ...DEFAULT_ENHANCED_CONFIG, ...config };
+  const derived = deriveInitialFromCardMetadata(hints);
   return {
     easeFactor: 2.5,
     intervalDays: 0,
     repetitions: 0,
-    difficulty: cfg.initialDifficulty,
+    difficulty: hints ? derived.initialDifficulty : cfg.initialDifficulty,
     lapseCount: 0,
     consecutiveCorrect: 0,
     totalReviews: 0,
@@ -519,7 +592,7 @@ export function enhancedSm5Init(config: EnhancedConfig = {}): EnhancedState {
     // New fields - properly initialized
     recallProbability: 0.0, // New cards have 0 recall (not yet learned)
     forgettingFrequency: 0,
-    examRepeatProbability: 0.5, // Unknown importance for new cards
+    examRepeatProbability: derived.initialExamRepeatProbability,
   };
 }
 

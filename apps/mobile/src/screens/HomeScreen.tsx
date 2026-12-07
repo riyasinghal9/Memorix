@@ -34,6 +34,8 @@ import {
   WifiOff,
   Check,
   X,
+  Trophy,
+  Zap,
 } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { api } from "../api";
@@ -63,13 +65,20 @@ type UserStats = {
   currentStreak: number;
   dailyTimeSpent: number;
   todayReviewsCount?: number;
+  todayAccuracy?: number | null;
+  avgSecondsPerCard?: number;
   newCardsReviewed: number;
   oldCardsMastered: number;
   weeklyCardsReviewed: number;
   monthlyCardsReviewed: number;
   weeklyActivity: number[];
+  cardStatus?: { newCards: number; learning: number; reviewing: number; mastered: number };
   memoryHealthScore: number;
   volatileCards: { high: number; moderate: number; low: number };
+  highYieldFadingCount?: number;
+  upcomingForecast?: { tomorrowDue: number; next3DaysDue: number };
+  nextMilestone?: { label: string; current: number; target: number; unit: string };
+  unlockedAchievementsCount?: number;
   top40VolatileCards: VolatileCard[];
   expectedVolatility: ExpectedVolatilityPoint[];
   remainingMemory: number;
@@ -243,6 +252,12 @@ export function HomeScreen({ navigation }: Props) {
   const [dueCount, setDueCount] = useState(0);
   const [bookmarkCount, setBookmarkCount] = useState(0);
   const [recentDeck, setRecentDeck] = useState<RecentDeck | null>(null);
+  const [urgencySummary, setUrgencySummary] = useState<{
+    high: number;
+    moderate: number;
+    low: number;
+    topHighCards: Array<{ id: string; front: string; masterRank: number }>;
+  }>({ high: 0, moderate: 0, low: 0, topHighCards: [] });
   const [stats, setStats] = useState<UserStats>({
     currentStreak: 0, dailyTimeSpent: 0, newCardsReviewed: 0, oldCardsMastered: 0,
     weeklyCardsReviewed: 0, monthlyCardsReviewed: 0, weeklyActivity: [0, 0, 0, 0, 0, 0, 0],
@@ -282,19 +297,39 @@ export function HomeScreen({ navigation }: Props) {
         currentStreak: d.currentStreak || 0,
         dailyTimeSpent: d.dailyTimeSpent || 0,
         todayReviewsCount: d.todayReviewsCount ?? ((d.newCardsReviewed || 0) + (d.oldCardsMastered || 0)),
+        todayAccuracy: d.todayAccuracy ?? null,
+        avgSecondsPerCard: d.avgSecondsPerCard ?? 30,
         newCardsReviewed: d.newCardsReviewed || 0,
         oldCardsMastered: d.oldCardsMastered || 0,
         weeklyCardsReviewed: d.weeklyCardsReviewed || 0,
         monthlyCardsReviewed: d.monthlyCardsReviewed || 0,
         weeklyActivity: d.weeklyActivity || [0, 0, 0, 0, 0, 0, 0],
+        cardStatus: d.cardStatus,
         memoryHealthScore: d.memoryHealthScore ?? 0,
         volatileCards: d.volatileCards ?? { high: 0, moderate: 0, low: 0 },
+        highYieldFadingCount: d.highYieldFadingCount ?? 0,
+        upcomingForecast: d.upcomingForecast ?? { tomorrowDue: 0, next3DaysDue: 0 },
+        nextMilestone: d.nextMilestone,
+        unlockedAchievementsCount: d.unlockedAchievementsCount ?? 0,
         top40VolatileCards: d.top40VolatileCards ?? [],
         expectedVolatility: d.expectedVolatility ?? [],
         remainingMemory: d.remainingMemory ?? 100,
       });
       const qList = Array.isArray(queueRes) ? queueRes : queueRes?.cards ?? [];
       setDueCount(qList.length);
+      const highItems = qList.filter((item: any) => item.urgencyLevel === "high");
+      const moderateItems = qList.filter((item: any) => item.urgencyLevel === "moderate");
+      const lowItems = qList.filter((item: any) => item.urgencyLevel === "low");
+      setUrgencySummary({
+        high: highItems.length,
+        moderate: moderateItems.length,
+        low: lowItems.length,
+        topHighCards: highItems.slice(0, 3).map((item: any, idx: number) => ({
+          id: item.card?.id ?? String(idx),
+          front: item.card?.front ?? "Card",
+          masterRank: item.masterRank ?? idx + 1,
+        })),
+      });
       if (profileRes?.displayName) setUserName(String(profileRes.displayName).split(" ")[0]);
       setBookmarkCount(Array.isArray(bookmarksRes) ? bookmarksRes.length : 0);
       const deckList = Array.isArray(decksRes) ? decksRes : [];
@@ -334,8 +369,12 @@ export function HomeScreen({ navigation }: Props) {
   const healthColor = stats.memoryHealthScore >= 80 ? colors.gradeGood : stats.memoryHealthScore >= 60 ? colors.gradeHard : colors.accent;
   const todayReviewed = stats.todayReviewsCount ?? (stats.newCardsReviewed + stats.oldCardsMastered);
   const goalPct = Math.min(100, Math.round((todayReviewed / Math.max(1, dailyGoal)) * 100));
-  const estMinutes = dueCount > 0 ? Math.max(1, Math.round((dueCount * 30) / 60)) : 0;
+  const secPerCard = stats.avgSecondsPerCard ?? 30;
+  const estMinutes = dueCount > 0 ? Math.max(1, Math.round((dueCount * secPerCard) / 60)) : 0;
   const daysToExam = getDaysRemaining(examDate);
+  const streakAtRisk = stats.currentStreak > 0 && todayReviewed === 0 && new Date().getHours() >= 19;
+  const cardFunnel = stats.cardStatus ?? { newCards: 0, learning: 0, reviewing: 0, mastered: 0 };
+  const funnelTotal = cardFunnel.newCards + cardFunnel.learning + cardFunnel.reviewing + cardFunnel.mastered;
 
   const toPct = (v: number) => Math.round(v <= 1 ? v * 100 : v);
 
@@ -459,6 +498,7 @@ export function HomeScreen({ navigation }: Props) {
               </Text>
               <Text style={{ fontSize: 13, color: "rgba(255,255,255,0.9)", marginTop: 3 }}>
                 {dueCount > 0 ? `${dueCount} cards due today` : "All caught up on due reviews"}
+                {stats.todayAccuracy !== null && stats.todayAccuracy !== undefined ? ` · ${stats.todayAccuracy}% accuracy` : ""}
                 {daysToExam !== null ? ` · ${daysToExam}d to ${selectedCourse}` : ""}
               </Text>
 
@@ -505,6 +545,105 @@ export function HomeScreen({ navigation }: Props) {
                 <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.text }}>Saved ({bookmarkCount})</Text>
               </TouchableOpacity>
             </View>
+
+            {/* Today's Priority Tiers (from Master Rank List) */}
+            {(urgencySummary.high + urgencySummary.moderate + urgencySummary.low) > 0 && (
+              <View style={[styles.habitCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                  <View>
+                    <Text style={{ fontSize: 15, fontWeight: "800", color: colors.text }}>Today&apos;s Priority Tiers</Text>
+                    <Text style={{ fontSize: 11.5, color: colors.textMuted }}>Master rank split · tap any tier to study</Text>
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {[
+                    { key: "high" as const, label: "High", sub: "Do first", count: urgencySummary.high, color: "#EF4444" },
+                    { key: "moderate" as const, label: "Moderate", sub: "Do next", count: urgencySummary.moderate, color: "#F59E0B" },
+                    { key: "low" as const, label: "Low", sub: "If time", count: urgencySummary.low, color: "#10B981" },
+                  ].map((tier) => (
+                    <TouchableOpacity
+                      key={tier.key}
+                      activeOpacity={tier.count > 0 ? 0.8 : 1}
+                      disabled={tier.count === 0}
+                      onPress={() => navigation.navigate("Study", { title: `${tier.label} Urgency`, urgency: tier.key } as any)}
+                      style={{
+                        flex: 1,
+                        borderRadius: 12,
+                        paddingVertical: 10,
+                        paddingHorizontal: 10,
+                        borderWidth: 1,
+                        borderColor: tier.count > 0 ? tier.color + "45" : colors.border,
+                        backgroundColor: tier.count > 0 ? tier.color + "12" : colors.bg,
+                        opacity: tier.count > 0 ? 1 : 0.5,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tier.color }} />
+                        <Text style={{ fontSize: 12, fontWeight: "800", color: colors.text }}>{tier.label}</Text>
+                      </View>
+                      <Text style={{ fontSize: 18, fontWeight: "900", color: tier.color, marginTop: 4 }}>{tier.count}</Text>
+                      <Text style={{ fontSize: 10.5, fontWeight: "600", color: colors.textMuted }}>{tier.sub}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {urgencySummary.topHighCards.length > 0 && (
+                  <View style={{ marginTop: 10, gap: 6 }}>
+                    {urgencySummary.topHighCards.map((item) => (
+                      <TouchableOpacity
+                        key={item.id}
+                        activeOpacity={0.8}
+                        onPress={() => navigation.navigate("Study", { title: "High Urgency", urgency: "high" } as any)}
+                        style={[styles.weakRow, { borderColor: colors.border, paddingVertical: 8 }]}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#EF4444", marginRight: 8 }}>#{item.masterRank}</Text>
+                        <Text numberOfLines={1} style={{ flex: 1, fontSize: 12.5, fontWeight: "600", color: colors.text }}>{item.front}</Text>
+                        <ArrowRight size={13} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Streak-at-Risk 2-Min Saver */}
+            {streakAtRisk && (
+              <TouchableOpacity
+                style={[styles.alertCard, { backgroundColor: colors.warning + "14", borderColor: colors.warning + "45" }]}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate("Study", { title: "Streak Saver" })}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                  <Flame size={18} color={colors.warning} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: colors.text }}>Keep your {stats.currentStreak}-day streak alive</Text>
+                    <Text style={{ fontSize: 11.5, color: colors.textMuted }}>5 quick cards (~2 min) saves today</Text>
+                  </View>
+                </View>
+                <ArrowRight size={16} color={colors.warning} />
+              </TouchableOpacity>
+            )}
+
+            {/* High-Yield Fading PYQs Nudge */}
+            {(stats.highYieldFadingCount ?? 0) > 0 && (
+              <TouchableOpacity
+                style={[styles.alertCard, { backgroundColor: colors.accent + "12", borderColor: colors.accent + "35" }]}
+                activeOpacity={0.85}
+                onPress={() => navigation.navigate("Study", { title: "High-Yield PYQs" })}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1 }}>
+                  <Zap size={17} color={colors.accent} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: colors.text }}>
+                      {stats.highYieldFadingCount} High-Yield {stats.highYieldFadingCount === 1 ? "PYQ" : "PYQs"} Fading
+                    </Text>
+                    <Text style={{ fontSize: 11.5, color: colors.textMuted }}>High exam-repeat cards below 60% recall</Text>
+                  </View>
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: colors.accent }}>Review →</Text>
+              </TouchableOpacity>
+            )}
 
             {/* Continue Recent Deck Shortcut */}
             {recentDeck && (
@@ -560,7 +699,59 @@ export function HomeScreen({ navigation }: Props) {
                   );
                 })}
               </View>
+              {stats.upcomingForecast && (
+                <Text style={{ fontSize: 11.5, color: colors.textMuted, marginTop: 10 }}>
+                  Tomorrow: {stats.upcomingForecast.tomorrowDue} due · Next 3 days: {stats.upcomingForecast.next3DaysDue} due
+                </Text>
+              )}
             </View>
+
+            {/* Mastery Funnel (New -> Learning -> Reviewing -> Mastered) */}
+            {funnelTotal > 0 && (
+              <View style={[styles.habitCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "800", color: colors.text }}>Mastery Funnel</Text>
+                  <Text style={{ fontSize: 12, color: colors.textMuted, fontWeight: "600" }}>{funnelTotal} studied</Text>
+                </View>
+                <View style={{ height: 8, backgroundColor: colors.bgInput, borderRadius: 4, flexDirection: "row", overflow: "hidden", marginBottom: 10 }}>
+                  {cardFunnel.mastered > 0 && <View style={{ flex: cardFunnel.mastered, backgroundColor: colors.gradeGood }} />}
+                  {cardFunnel.reviewing > 0 && <View style={{ flex: cardFunnel.reviewing, backgroundColor: colors.gradeEasy }} />}
+                  {cardFunnel.learning > 0 && <View style={{ flex: cardFunnel.learning, backgroundColor: colors.warning }} />}
+                  {cardFunnel.newCards > 0 && <View style={{ flex: cardFunnel.newCards, backgroundColor: colors.textMuted }} />}
+                </View>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
+                  <Text style={{ fontSize: 11.5, color: colors.gradeGood, fontWeight: "700" }}>{cardFunnel.mastered} Mastered</Text>
+                  <Text style={{ fontSize: 11.5, color: colors.gradeEasy, fontWeight: "700" }}>{cardFunnel.reviewing} Reviewing</Text>
+                  <Text style={{ fontSize: 11.5, color: colors.warning, fontWeight: "700" }}>{cardFunnel.learning} Learning</Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textMuted, fontWeight: "600" }}>{cardFunnel.newCards} New</Text>
+                </View>
+              </View>
+            )}
+
+            {/* Next Milestone Card */}
+            {stats.nextMilestone && (
+              <View style={[styles.habitCard, { backgroundColor: colors.bgCard, ...colors.cardShadow }]}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Trophy size={15} color={colors.warning} />
+                    <Text style={{ fontSize: 13.5, fontWeight: "800", color: colors.text }}>Next: {stats.nextMilestone.label}</Text>
+                  </View>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colors.textMuted }}>
+                    {stats.nextMilestone.current} / {stats.nextMilestone.target} {stats.nextMilestone.unit}
+                  </Text>
+                </View>
+                <View style={{ height: 6, backgroundColor: colors.bgInput, borderRadius: 3, overflow: "hidden" }}>
+                  <View
+                    style={{
+                      height: 6,
+                      width: `${Math.min(100, Math.round((stats.nextMilestone.current / Math.max(1, stats.nextMilestone.target)) * 100))}%`,
+                      backgroundColor: colors.warning,
+                      borderRadius: 3,
+                    }}
+                  />
+                </View>
+              </View>
+            )}
 
             {/* Weakest Subjects Quick-Drill */}
             {weakSubjects.length > 0 && (
@@ -749,6 +940,7 @@ const styles = StyleSheet.create({
   continueCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 16, marginBottom: 12 },
   playIconWrap: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   habitCard: { borderRadius: 18, padding: 16, marginBottom: 12 },
+  alertCard: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 12, borderRadius: 14, borderWidth: 1, marginBottom: 12 },
   weakRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 10, borderRadius: 12, borderWidth: 1 },
   insightsToggle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 16, paddingHorizontal: 16, paddingVertical: 14 },
   chartCard: { borderRadius: 20, paddingTop: 14, paddingHorizontal: 8, paddingBottom: 6, alignItems: "center", overflow: "hidden" },

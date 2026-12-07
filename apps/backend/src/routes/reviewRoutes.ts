@@ -11,7 +11,48 @@ import {
 const queueSchema = z.object({
   deckId: z.string().min(1).optional(),
   limit: z.number().int().min(1).max(100).optional(),
+  examTrack: z.string().trim().min(1).optional(),
+  mode: z.enum(["due", "volatile", "pyq", "all"]).optional(),
+  urgency: z.enum(["high", "moderate", "low"]).optional(),
 });
+
+function hasExamRelevanceMatch(examRelevanceTags: unknown, examTrack?: string): boolean {
+  if (!examTrack || !Array.isArray(examRelevanceTags)) return false;
+  const target = examTrack.trim().toLowerCase();
+  return examRelevanceTags.some((t) => String(t).trim().toLowerCase() === target);
+}
+
+function scoreDueCard(p: any, now: Date, examTrack?: string): number {
+  const c = p.card ?? {};
+  const overdueDays = Math.max(0, Math.min(14, (now.getTime() - new Date(p.dueAt).getTime()) / (1000 * 60 * 60 * 24)));
+  const elapsedDays = p.lastReviewedAt
+    ? Math.max(0, (now.getTime() - new Date(p.lastReviewedAt).getTime()) / (1000 * 60 * 60 * 24))
+    : 0;
+  const stability = Math.max(1, p.intervalDays ?? 1);
+  const liveRetrievability =
+    (p.repetitions ?? 0) > 0
+      ? Math.pow(0.9, elapsedDays / stability)
+      : (p.recallProbability ?? 0.3);
+  const recallRisk = 1 - liveRetrievability;
+  const lapseScore = Math.min((p.forgettingFrequency ?? 0) / 5, 1);
+  const slowBonus = (p.averageResponseTime ?? 0) > 20000 ? 8 : 0;
+  const repeatScore = Number(c.repeatProbability ?? 0) / 100;
+  const forgetScore = Number(c.forgetabilityProbability ?? 0) / 100;
+  const pyqBonus = c.isPyq ? 15 : 0;
+  const examBonus = hasExamRelevanceMatch(c.examRelevanceTags, examTrack) ? 15 : 0;
+  const tagBump = c.challengeTag || c.memoryBehaviorTag ? 5 : 0;
+  return (
+    overdueDays * 8 +
+    recallRisk * 35 +
+    lapseScore * 15 +
+    slowBonus +
+    repeatScore * 25 +
+    forgetScore * 15 +
+    pyqBonus +
+    examBonus +
+    tagBump
+  );
+}
 
 // Grade: 1=Again, 3=Hard, 4=Good, 5=Easy
 const reviewSchema = z.object({
@@ -65,42 +106,96 @@ export async function reviewRoutes(app: FastifyInstance) {
 
     const now = new Date();
 
-    // Due progresses
-    const dueProgress = await prisma.cardProgress.findMany({
-      where: { userId, dueAt: { lte: now }, card: { deckId: { in: deckIds } } },
+    // Master Rank List for today's due cards: rank the full due pool, then slice into 3 urgency tiers
+    const candidateLimit = Math.max(limit * 5, 200);
+    const dueCandidates = await prisma.cardProgress.findMany({
+      where: {
+        userId,
+        dueAt: { lte: now },
+        card: {
+          deckId: { in: deckIds },
+          ...(body.mode === "pyq" ? { isPyq: true } : {}),
+        },
+      },
       include: { card: { include: { deck: true } } },
       orderBy: { dueAt: "asc" },
-      take: limit,
+      take: candidateLimit,
     });
 
-    if (dueProgress.length >= limit) {
-      return dueProgress.map((p: any) => ({ 
-        card: { ...p.card, id: p.card.publicId, deckId: p.card.deck.publicId }, 
-        progress: p 
-      }));
+    const masterRankedDue = dueCandidates
+      .map((p: any) => ({
+        progress: p,
+        rankScore: scoreDueCard(p, now, body.examTrack),
+      }))
+      .sort((a: any, b: any) => {
+        const scoreDiff = b.rankScore - a.rankScore;
+        if (Math.abs(scoreDiff) >= 0.01) return scoreDiff;
+        const sortDiff = (a.progress.card?.sortOrder ?? 0) - (b.progress.card?.sortOrder ?? 0);
+        if (sortDiff !== 0) return sortDiff;
+        return (
+          new Date(a.progress.card?.createdAt ?? 0).getTime() -
+          new Date(b.progress.card?.createdAt ?? 0).getTime()
+        );
+      });
+
+    const totalDue = masterRankedDue.length;
+    const highCutoff = Math.ceil(totalDue / 3);
+    const moderateCutoff = Math.ceil((totalDue * 2) / 3);
+
+    const tieredDue = masterRankedDue.map((entry: any, idx: number) => {
+      const urgencyLevel: "high" | "moderate" | "low" =
+        idx < highCutoff ? "high" : idx < moderateCutoff ? "moderate" : "low";
+      return {
+        ...entry,
+        masterRank: idx + 1,
+        urgencyLevel,
+      };
+    });
+
+    const filteredDue = body.urgency
+      ? tieredDue.filter((entry: any) => entry.urgencyLevel === body.urgency)
+      : tieredDue;
+
+    const dueProgress = filteredDue.slice(0, limit);
+
+    const formatDueItem = (entry: any) => ({
+      card: {
+        ...entry.progress.card,
+        id: entry.progress.card.publicId,
+        deckId: entry.progress.card.deck.publicId,
+      },
+      progress: entry.progress,
+      masterRank: entry.masterRank,
+      rankScore: Math.round(entry.rankScore * 100) / 100,
+      urgencyLevel: entry.urgencyLevel,
+    });
+
+    if (dueProgress.length >= limit || (body.urgency && body.urgency !== "low")) {
+      return dueProgress.map(formatDueItem);
     }
 
-    // Fill remaining with "new" cards (no progress yet)
+    // Fill remaining with "new" cards strictly in the deck's teaching sequence (sortOrder, then createdAt)
     const remaining = limit - dueProgress.length;
     const newCards = await prisma.card.findMany({
-      where: { deckId: { in: deckIds }, progress: { none: { userId } } as any },
+      where: {
+        deckId: { in: deckIds },
+        progress: { none: { userId } } as any,
+        ...(body.mode === "pyq" ? { isPyq: true } : {}),
+      },
       include: { deck: true },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       take: remaining,
     });
 
-    const newItems = newCards.map((c: any) => ({ 
-      card: { ...c, id: c.publicId, deckId: c.deck.publicId }, 
-      progress: null 
+    const newItems = newCards.map((c: any, idx: number) => ({
+      card: { ...c, id: c.publicId, deckId: c.deck.publicId },
+      progress: null,
+      masterRank: totalDue + idx + 1,
+      rankScore: 0,
+      urgencyLevel: "low" as const,
     }));
-    
-    return [
-      ...dueProgress.map((p: any) => ({ 
-        card: { ...p.card, id: p.card.publicId, deckId: p.card.deck.publicId }, 
-        progress: p 
-      })), 
-      ...newItems
-    ];
+
+    return [...dueProgress.map(formatDueItem), ...newItems];
   });
 
   app.post("/reviews/grade", async (req) => {
@@ -150,12 +245,36 @@ export async function reviewRoutes(app: FastifyInstance) {
           forgettingFrequency: existing.forgettingFrequency ?? 0,
           examRepeatProbability: existing.examRepeatProbability ?? 0.5,
         }
-      : enhancedSm5Init(); // Use enhanced init for new cards
+      : enhancedSm5Init({}, {
+          difficultyTag: (card as any).difficultyTag,
+          challengeTag: (card as any).challengeTag,
+          memoryBehaviorTag: (card as any).memoryBehaviorTag,
+          forgetabilityProbability: (card as any).forgetabilityProbability,
+          repeatProbability: (card as any).repeatProbability,
+          isPyq: (card as any).isPyq,
+        });
 
-    const next = enhancedSm5Next(state, grade);
+    const elapsedDays = existing?.lastReviewedAt
+      ? Math.max(0, (Date.now() - existing.lastReviewedAt.getTime()) / (24 * 60 * 60 * 1000))
+      : 0;
+
+    const next = enhancedSm5Next(state, grade, {}, {
+      elapsedDays,
+      responseTimeMs: body.responseTimeMs,
+    });
     // Clamp interval to minimum 1 day to prevent negative/zero intervals
     next.intervalDays = Math.max(1, next.intervalDays);
-    const dueAt = new Date(Date.now() + next.intervalDays * 24 * 60 * 60 * 1000);
+    const dueAt = next.nextDueMinutes
+      ? new Date(Date.now() + next.nextDueMinutes * 60 * 1000)
+      : new Date(Date.now() + next.intervalDays * 24 * 60 * 60 * 1000);
+
+    const prevCount = existing?.totalReviews ?? 0;
+    const averageResponseTime =
+      body.responseTimeMs != null
+        ? existing?.averageResponseTime != null && prevCount > 0
+          ? (existing.averageResponseTime * prevCount + body.responseTimeMs) / (prevCount + 1)
+          : body.responseTimeMs
+        : existing?.averageResponseTime ?? undefined;
 
     const progress = await prisma.cardProgress.upsert({
       where: { userId_cardId: { userId, cardId: card.id } }, // Use internal id
@@ -175,6 +294,7 @@ export async function reviewRoutes(app: FastifyInstance) {
         recallProbability: next.recallProbability,
         forgettingFrequency: next.forgettingFrequency,
         examRepeatProbability: next.examRepeatProbability,
+        ...(averageResponseTime !== undefined ? { averageResponseTime } : {}),
       },
       update: {
         easeFactor: next.easeFactor,
@@ -190,6 +310,7 @@ export async function reviewRoutes(app: FastifyInstance) {
         recallProbability: next.recallProbability,
         forgettingFrequency: next.forgettingFrequency,
         examRepeatProbability: next.examRepeatProbability,
+        ...(averageResponseTime !== undefined ? { averageResponseTime } : {}),
       },
     });
 

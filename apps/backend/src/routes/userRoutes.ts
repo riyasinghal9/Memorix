@@ -341,13 +341,28 @@ export async function userRoutes(app: FastifyInstance) {
       checkDate.setDate(checkDate.getDate() - 1);
     }
 
-    // Calculate daily time spent from actual review event response times
-    const todayEvents = await prisma.reviewEvent.findMany({
-      where: { userId, createdAt: { gte: today, lt: tomorrow } },
-      select: { responseTimeMs: true },
-    });
+    // Calculate daily time spent & accuracy from actual review events
+    const [todayEvents, recentSpeedEvents, unlockedAchievementsCount] = await Promise.all([
+      prisma.reviewEvent.findMany({
+        where: { userId, createdAt: { gte: today, lt: tomorrow } },
+        select: { responseTimeMs: true, grade: true },
+      }),
+      prisma.reviewEvent.findMany({
+        where: { userId, responseTimeMs: { not: null } },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        select: { responseTimeMs: true },
+      }),
+      prisma.achievement.count({ where: { userId } }),
+    ]);
     const totalMs = todayEvents.reduce((sum, e) => sum + (e.responseTimeMs ?? 10000), 0);
     const dailyTimeSpent = Math.round(totalMs / 60000); // ms → minutes
+    const todayAccuracy = todayEvents.length > 0
+      ? Math.round((todayEvents.filter((e) => e.grade >= 3).length / todayEvents.length) * 100)
+      : null;
+    const avgSecondsPerCard = recentSpeedEvents.length >= 3
+      ? Math.min(60, Math.max(5, Math.round(recentSpeedEvents.reduce((s, e) => s + (e.responseTimeMs ?? 30000), 0) / recentSpeedEvents.length / 1000)))
+      : 30;
 
     // Calculate Memory Health Score based on mastery rate and recall
     const totalCards = allProgress.length || 1;
@@ -372,6 +387,7 @@ export async function userRoutes(app: FastifyInstance) {
           select: {
             publicId: true,
             front: true,
+            isPyq: true,
             deck: {
               select: {
                 title: true,
@@ -480,10 +496,42 @@ export async function userRoutes(app: FastifyInstance) {
       ? Math.round((totalRecallProbability / volatileCardsData.length) * 100)
       : 100;
 
+    // High-yield fading PYQs / exam-critical cards
+    const highYieldFadingCount = volatileCardsData.filter(
+      (c: any) => (c.card?.isPyq || c.examRepeatProbability >= 0.7) && c.recallProbability < 0.6
+    ).length;
+
+    // Upcoming review forecast (tomorrow & next 3 days)
+    const dayAfterTomorrow = new Date(tomorrow);
+    dayAfterTomorrow.setDate(dayAfterTomorrow.getDate() + 1);
+    const threeDaysLater = new Date(tomorrow);
+    threeDaysLater.setDate(threeDaysLater.getDate() + 3);
+    const [tomorrowDue, next3DaysDue] = await Promise.all([
+      prisma.cardProgress.count({
+        where: { userId, dueAt: { gte: tomorrow, lt: dayAfterTomorrow } },
+      }),
+      prisma.cardProgress.count({
+        where: { userId, dueAt: { gte: tomorrow, lt: threeDaysLater } },
+      }),
+    ]);
+
+    // Next closest milestone (streak or mastered cards)
+    const streakTargets = [3, 7, 14, 30, 60, 100];
+    const masteredTargets = [10, 25, 50, 100, 250, 500];
+    const nextStreakTarget = streakTargets.find((t) => t > currentStreak) ?? 100;
+    const nextMasteredTarget = masteredTargets.find((t) => t > mastered) ?? 500;
+    const streakPct = currentStreak / nextStreakTarget;
+    const masteredPct = mastered / nextMasteredTarget;
+    const nextMilestone = streakPct >= masteredPct
+      ? { label: `${nextStreakTarget}-Day Streak`, current: currentStreak, target: nextStreakTarget, unit: "days" }
+      : { label: `${nextMasteredTarget} Mastered Cards`, current: mastered, target: nextMasteredTarget, unit: "cards" };
+
     return {
       currentStreak,
       dailyTimeSpent,
       todayReviewsCount: todayProgress.length,
+      todayAccuracy,
+      avgSecondsPerCard,
       newCardsReviewed,
       oldCardsMastered,
       weeklyCardsReviewed: weeklyEvents.length,
@@ -502,6 +550,10 @@ export async function userRoutes(app: FastifyInstance) {
         moderate: moderatePriority,
         low: lowPriority,
       },
+      highYieldFadingCount,
+      upcomingForecast: { tomorrowDue, next3DaysDue },
+      nextMilestone,
+      unlockedAchievementsCount,
       // New fields from reference design
       top40VolatileCards,
       expectedVolatility,

@@ -90,14 +90,9 @@ type SwipeLabel = {
 };
 
 export function StudyScreen({ route, navigation }: Props) {
-  const { deckId, title } = route.params ?? ({} as any);
+  const { deckId, title, urgency } = route.params ?? ({} as any);
   const { typography: t, isTablet } = useResponsive();
   const { colors, isDark } = useTheme();
-
-  if (!deckId) {
-    navigation.goBack();
-    return null;
-  }
 
   const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = useWindowDimensions();
 
@@ -355,7 +350,7 @@ export function StudyScreen({ route, navigation }: Props) {
   // ── Data loading ──
   async function load() {
     try {
-      const r = await api.reviewQueue(deckId, 20);
+      const r = await api.reviewQueue(deckId, 20, urgency);
       setQueue(r);
       setIndex(0);
       setShowBack(false);
@@ -399,7 +394,7 @@ export function StudyScreen({ route, navigation }: Props) {
   useShake(() => { if (!showBack) setShowBack(true); }, !showBack);
   usePreventScreenshots();
 
-  useEffect(() => { load(); }, [deckId]);
+  useEffect(() => { load(); }, [deckId, urgency]);
   useEffect(() => { if (audioSource && player && showBack) { player.play(); } }, [audioSource, showBack]);
   useOfflineSync(api.grade);
 

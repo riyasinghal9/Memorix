@@ -4,7 +4,9 @@ import type { SopSettings } from "@flashcards/shared";
 
 const TOKEN_KEY = "auth_token";
 const REFRESH_TOKEN_KEY = "refresh_token";
-export const API_BASE_URL = Constants.expoConfig?.extra?.APP_BASE_URL ?? "http://localhost:4000";
+export const API_BASE_URL = __DEV__
+  ? "http://localhost:4000"
+  : (Constants.expoConfig?.extra?.APP_BASE_URL ?? "http://localhost:4000");
 
 export async function setToken(token: string) {
   await SecureStore.setItemAsync(TOKEN_KEY, token);
@@ -160,8 +162,8 @@ export const api = {
     request(`/cards/${cardId}/versions`),
   searchCards: (q: string, deckId?: string) =>
     request(`/cards/search?q=${encodeURIComponent(q)}${deckId ? `&deckId=${deckId}` : ""}`),
-  reviewQueue: (deckId?: string, limit?: number) =>
-    request("/reviews/queue", { method: "POST", body: JSON.stringify({ deckId, limit }) }),
+  reviewQueue: (deckId?: string, limit?: number, urgency?: "high" | "moderate" | "low") =>
+    request("/reviews/queue", { method: "POST", body: JSON.stringify({ deckId, limit, urgency }) }),
   grade: (cardId: string, grade: number, responseTimeMs?: number, sessionId?: string) =>
     request("/reviews/grade", { method: "POST", body: JSON.stringify({ cardId, grade, responseTimeMs, sessionId }) }),
   undoGrade: (cardId: string) =>
